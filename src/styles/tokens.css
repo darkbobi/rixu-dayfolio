@@ -1,0 +1,92 @@
+:root {
+  --card-ratio: 85.60 / 53.98;
+  color-scheme: light;
+  --paper: #f7f7f2;
+  --ink: #252821;
+  --muted: #60635b;
+  --line: #d8dad1;
+  --orange: #ca4b26;
+  --action: #a94124;
+  --action-hover: #89351d;
+  --action-tint: #f4e8dd;
+  --danger: #9f2d1b;
+  --danger-bg: #fdf1ee;
+  --latin: "Swis721 BT", "Helvetica Neue", Helvetica, Arial;
+  --sans: var(--latin), "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --heading: var(--latin), "Noto Sans SC Medium", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  font-family: var(--sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  background: none;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+button:focus-visible,
+[tabindex]:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 3px solid #3677a6;
+  outline-offset: 3px;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+svg.ico {
+  display: block;
+  width: 1.18em;
+  height: 1.18em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+  }
+  .holding .progress {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 0.12;
+  }
+}

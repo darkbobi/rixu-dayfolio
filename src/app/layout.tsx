@@ -1,0 +1,33 @@
+import type { Metadata, Viewport } from 'next';
+import '@/styles/tokens.css';
+import '@/styles/cards.css';
+import '@/styles/editions.css';
+import '@/styles/workspace.css';
+
+export const metadata: Metadata = {
+  title: '日序 · 任务卡工作台',
+  description: '带实体卡片触感与生活温度的个人任务工作台',
+  icons: {
+    icon: '/icon.svg',
+    apple: '/icon.svg',
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: '日序',
+  },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#f7f7f2',
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="zh-CN">
+      <body>{children}</body>
+    </html>
+  );
+}

@@ -1,0 +1,655 @@
+'use client';
+
+import type { CSSProperties } from 'react';
+import { useEffect, useRef } from 'react';
+import { GROUPS, HOLD_MS } from '@/domain/constants';
+import type { PagePile } from '@/domain/piles';
+import type { PlacementInstruction, TaskCard, TaskStatus } from '@/domain/schemas';
+import { Icon } from './Icons';
+import { TaskCardView } from './TaskCardView';
+
+export type ExtraFieldKey = 'mood' | 'weather' | 'place';
+
+interface DeckBoardProps {
+  page: TaskStatus;
+  piles: readonly PagePile[];
+  totalCards: number;
+  cardsById: ReadonlyMap<string, TaskCard>;
+  onTapFront: (id: string, extra?: ExtraFieldKey) => void;
+  onPromote: (id: string) => void;
+  onComplete: (id: string) => void;
+  onPlace: (id: string, sourceKey: string, instruction: PlacementInstruction) => void;
+  onOpenPlacement: (id: string, whole: boolean) => void;
+  onOpenNew: () => void;
+}
+
+interface SortState {
+  key: string;
+  lifted: HTMLElement;
+  ghost: HTMLElement;
+  marker: HTMLDivElement;
+  instruction: PlacementInstruction | null;
+}
+
+interface GestureState {
+  pointer?: number;
+  keyboard?: boolean;
+  x: number;
+  y: number;
+  id: string;
+  el: HTMLElement;
+  at: number;
+  whole: boolean;
+  grip: boolean;
+  canSort: boolean;
+  extra?: ExtraFieldKey;
+  timer?: ReturnType<typeof setTimeout>;
+  frame?: number;
+  sort?: SortState;
+}
+
+const EMPTY_COPY: Record<TaskStatus, { title: string; body: string }> = {
+  active: { title: '还没有待办任务', body: '写下任务，安排开始或截止时间。' },
+  late: { title: '暂无逾期任务', body: '超过截止时间的待办任务会出现在这里。' },
+  done: { title: '还没有已完成的任务', body: '长按卡面完成任务后，可以在这里回看。' },
+};
+
+function isExtraKey(value: string | undefined): value is ExtraFieldKey {
+  return value === 'mood' || value === 'weather' || value === 'place';
+}
+
+export function DeckBoard({
+  page,
+  piles,
+  totalCards,
+  cardsById,
+  onTapFront,
+  onPromote,
+  onComplete,
+  onPlace,
+  onOpenPlacement,
+  onOpenNew,
+}: DeckBoardProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const callbacksRef = useRef({
+    cardsById,
+    onTapFront,
+    onPromote,
+    onComplete,
+    onPlace,
+    onOpenPlacement,
+  });
+
+  useEffect(() => {
+    callbacksRef.current = {
+      cardsById,
+      onTapFront,
+      onPromote,
+      onComplete,
+      onPlace,
+      onOpenPlacement,
+    };
+  });
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    let gesture: GestureState | null = null;
+    let litCard: HTMLElement | null = null;
+    let lightPoint: { x: number; y: number } | null = null;
+    let lightFrame = 0;
+
+    const lightMedia = window.matchMedia(
+      '(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)',
+    );
+
+    const clearCardLight = () => {
+      if (lightFrame) {
+        cancelAnimationFrame(lightFrame);
+        lightFrame = 0;
+      }
+      lightPoint = null;
+      if (litCard) {
+        delete litCard.dataset.lit;
+        litCard = null;
+      }
+    };
+
+    const queueCardLight = () => {
+      if (!lightPoint || lightFrame) return;
+      lightFrame = requestAnimationFrame(() => {
+        lightFrame = 0;
+        if (!lightPoint || gesture || !lightMedia.matches) {
+          clearCardLight();
+          return;
+        }
+        const { x, y } = lightPoint;
+        const card = document.elementFromPoint(x, y)?.closest<HTMLElement>('#decks .task.front') ?? null;
+        if (!card) {
+          clearCardLight();
+          return;
+        }
+        if (litCard !== card) {
+          if (litCard) delete litCard.dataset.lit;
+          litCard = card;
+        }
+        const face = card.querySelector<HTMLElement>('.face');
+        if (!face) return;
+        const rect = face.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          card.style.setProperty('--light-x', `${((x - rect.left) / rect.width) * 100}%`);
+          card.style.setProperty('--light-y', `${((y - rect.top) / rect.height) * 100}%`);
+          card.dataset.lit = '';
+        }
+      });
+    };
+
+    const cancelGesture = () => {
+      if (!gesture) return;
+      if (gesture.timer) clearTimeout(gesture.timer);
+      if (gesture.frame) cancelAnimationFrame(gesture.frame);
+      gesture.el.classList.remove('holding');
+      gesture.sort?.lifted.classList.remove('sort-source');
+      gesture.sort?.ghost.remove();
+      gesture.sort?.marker.remove();
+      gesture = null;
+    };
+
+    const beginSort = (g: GestureState) => {
+      if (g.timer) {
+        clearTimeout(g.timer);
+        g.timer = undefined;
+      }
+      g.el.classList.remove('holding');
+      const section = g.el.closest<HTMLElement>('.group');
+      if (!section || !section.dataset.pile) return;
+      const lifted = g.whole ? section : g.el;
+      const box = lifted.getBoundingClientRect();
+      const ghost = lifted.cloneNode(true) as HTMLElement;
+      ghost.classList.add('sort-ghost');
+      if (!g.whole) ghost.classList.add('front');
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.inert = true;
+      Object.assign(ghost.style, {
+        width: `${box.width}px`,
+        height: `${box.height}px`,
+        left: `${box.left}px`,
+        top: `${box.top}px`,
+      });
+      const marker = document.createElement('div');
+      marker.className = 'sort-marker';
+      marker.setAttribute('aria-hidden', 'true');
+      marker.hidden = true;
+      document.body.append(ghost, marker);
+      lifted.classList.add('sort-source');
+      g.sort = { key: section.dataset.pile, lifted, ghost, marker, instruction: null };
+    };
+
+    const positionSort = (g: GestureState, x: number, y: number) => {
+      const s = g.sort;
+      if (!s) return;
+      s.ghost.style.transform = `translate(${x - g.x + 8}px, ${y - g.y - 3}px) rotate(1deg)`;
+      const hit = document.elementFromPoint(x, y);
+      const hitDecks = hit?.closest('#decks');
+      s.instruction = null;
+      s.marker.hidden = true;
+      if (!hit || !hitDecks) return;
+
+      let lane = hit.closest<HTMLElement>('.pile-lane');
+      if (!lane) {
+        const lanes = [...hitDecks.querySelectorAll<HTMLElement>('.pile-lane')];
+        const distance = (el: HTMLElement) => {
+          const r = el.getBoundingClientRect();
+          return Math.hypot(Math.max(r.left - x, x - r.right, 0), Math.max(r.top - y, y - r.bottom, 0));
+        };
+        lanes.sort((a, b) => distance(a) - distance(b));
+        lane = lanes[0] ?? null;
+      }
+      if (!lane) return;
+
+      const groups = [...lane.querySelectorAll<HTMLElement>('.group')];
+      const section = hit.closest<HTMLElement>('.group');
+      const card = hit.closest<HTMLElement>('.task');
+      const bounds = section?.getBoundingClientRect();
+      const cardBox = card?.getBoundingClientRect();
+      const edge = 25;
+      const atSingleTop =
+        Boolean(card?.classList.contains('front')) &&
+        !card?.previousElementSibling &&
+        Boolean(cardBox && y < cardBox.top + 18);
+
+      let label = '';
+      let rect: DOMRect;
+      let top = 0;
+      let height = 0;
+
+      if (
+        !g.whole &&
+        card &&
+        section?.dataset.pile &&
+        card.dataset.id &&
+        bounds &&
+        cardBox &&
+        !atSingleTop &&
+        y >= bounds.top + edge &&
+        y < bounds.bottom - edge
+      ) {
+        if (card.dataset.id === g.id) return;
+        const local = section.dataset.pile === s.key;
+        const after = local
+          ? Number(card.style.getPropertyValue('--pos')) > Number(g.el.style.getPropertyValue('--pos'))
+          : card.classList.contains('front');
+        s.instruction = {
+          mode: 'insert',
+          key: section.dataset.pile,
+          targetId: card.dataset.id,
+          after,
+        };
+        rect = cardBox;
+        top = rect.top;
+        const edgeEl = card.querySelector<HTMLElement>('.edge');
+        height = card.classList.contains('front')
+          ? rect.height
+          : (edgeEl?.getBoundingClientRect().height ?? 45);
+        label = local ? '调整摞内顺序' : '叠在一起';
+      } else {
+        let anchor: HTMLElement | null = section;
+        let after = false;
+        if (section && bounds) {
+          after = y >= bounds.top + bounds.height / 2;
+        } else {
+          anchor = groups.find((el) => el.getBoundingClientRect().top >= y) ?? null;
+        }
+        const sourceGroup = g.el.closest<HTMLElement>('.group');
+        const sourceCount = sourceGroup?.querySelectorAll('.task').length ?? 0;
+        if (anchor?.dataset.pile === s.key && (g.whole || sourceCount === 1)) return;
+        const colNum = Number(lane.dataset.column) === 1 ? 1 : 0;
+        s.instruction = {
+          mode: 'place',
+          whole: g.whole,
+          column: colNum,
+          ...(anchor?.dataset.pile ? { key: anchor.dataset.pile } : {}),
+          after,
+        };
+        rect = lane.getBoundingClientRect();
+        const lastRect = groups.at(-1)?.getBoundingClientRect();
+        top = anchor
+          ? after
+            ? anchor.getBoundingClientRect().bottom + 6
+            : anchor.getBoundingClientRect().top + 2
+          : lastRect
+            ? lastRect.bottom + 7
+            : rect.top + 20;
+        label = g.whole ? '整组移到这里' : '单独放在这里';
+      }
+
+      const m = s.marker;
+      m.classList.toggle('merge-marker', height > 0);
+      m.dataset.label = label;
+      Object.assign(m.style, {
+        left: `${rect.left}px`,
+        top: `${top}px`,
+        width: `${rect.width}px`,
+        height: `${height}px`,
+      });
+      m.hidden = false;
+    };
+
+    const trackSort = (g: GestureState, x: number, y: number) => {
+      if (g.frame) cancelAnimationFrame(g.frame);
+      positionSort(g, x, y);
+      const speed =
+        y < 52 ? -Math.ceil((52 - y) / 4) : y > window.innerHeight - 52 ? Math.ceil((y - window.innerHeight + 52) / 4) : 0;
+      if (speed && x >= 0 && x <= window.innerWidth) {
+        g.frame = requestAnimationFrame(() => {
+          const previous = window.scrollY;
+          window.scrollBy(0, speed);
+          if (gesture === g && window.scrollY !== previous) {
+            trackSort(g, x, y);
+          }
+        });
+      }
+    };
+
+    const triggerTap = (id: string, extra?: ExtraFieldKey) => {
+      const node = root.querySelector<HTMLElement>(`.task[data-id="${CSS.escape(id)}"]`);
+      if (!node) return;
+      if (!node.classList.contains('front')) {
+        callbacksRef.current.onPromote(id);
+        return;
+      }
+      callbacksRef.current.onTapFront(id, extra);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      clearCardLight();
+      const target = e.target as HTMLElement | null;
+      const el = target?.closest<HTMLElement>('.task, .pile-grip') ?? null;
+      if (!e.isPrimary) {
+        cancelGesture();
+        return;
+      }
+      if (!el || e.button !== 0) return;
+      cancelGesture();
+      const whole = el.classList.contains('pile-grip');
+      const id = whole
+        ? el.closest<HTMLElement>('.group')?.querySelector<HTMLElement>('.front')?.dataset.id
+        : el.dataset.id;
+      if (!id) return;
+
+      const grip = whole || Boolean(target?.closest('.sort-grip'));
+      const rawExtra = target?.closest<HTMLElement>('[data-extra]')?.dataset.extra;
+      const card = callbacksRef.current.cardsById.get(id);
+
+      gesture = {
+        pointer: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        id,
+        el,
+        at: performance.now(),
+        whole,
+        grip,
+        canSort: grip || (e.pointerType !== 'touch' && el.hasAttribute('aria-keyshortcuts')),
+        extra: isExtraKey(rawExtra) ? rawExtra : undefined,
+      };
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+      if (!grip && card && !card.completed) {
+        el.classList.add('holding');
+        gesture.timer = setTimeout(() => {
+          cancelGesture();
+          callbacksRef.current.onComplete(id);
+        }, HOLD_MS);
+      }
+    };
+
+    const onWindowPointerMove = (e: PointerEvent) => {
+      const g = gesture;
+      if (!g || g.pointer !== e.pointerId) return;
+      if (!g.sort) {
+        if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 8) return;
+        if (!g.canSort) {
+          cancelGesture();
+          return;
+        }
+        beginSort(g);
+      }
+      trackSort(g, e.clientX, e.clientY);
+    };
+
+    const onWindowPointerUp = (e: PointerEvent) => {
+      const g = gesture;
+      if (!g || g.pointer !== e.pointerId) return;
+      const { id, at, extra, grip, sort, whole } = g;
+      if (sort) positionSort(g, e.clientX, e.clientY);
+      const instruction = sort?.instruction ?? null;
+      const sourceKey = sort?.key ?? '';
+      cancelGesture();
+      if (sort) {
+        if (instruction && sourceKey) {
+          callbacksRef.current.onPlace(id, sourceKey, instruction);
+        }
+      } else if (performance.now() - at < 270) {
+        if (grip) callbacksRef.current.onOpenPlacement(id, whole);
+        else triggerTap(id, extra);
+      }
+    };
+
+    const onRootPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.buttons || gesture || !lightMedia.matches) {
+        clearCardLight();
+        return;
+      }
+      lightPoint = { x: e.clientX, y: e.clientY };
+      queueCardLight();
+    };
+
+    const onLostCapture = (e: PointerEvent) => {
+      if (gesture?.pointer === e.pointerId) cancelGesture();
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      if ((e.target as HTMLElement | null)?.closest('.task')) {
+        e.preventDefault();
+      }
+    };
+
+    const onRootClick = (e: MouseEvent) => {
+      if (e.detail !== 0) return;
+      const target = e.target as HTMLElement | null;
+      const handle = target?.closest<HTMLElement>('.pile-grip');
+      const card = target?.closest<HTMLElement>('.task');
+      if (handle) {
+        const frontId = handle.closest<HTMLElement>('.group')?.querySelector<HTMLElement>('.front')?.dataset.id;
+        if (frontId) callbacksRef.current.onOpenPlacement(frontId, true);
+      } else if (card?.dataset.id) {
+        triggerTap(card.dataset.id);
+      }
+    };
+
+    const onRootKeyDown = (e: KeyboardEvent) => {
+      const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('.task, .pile-grip');
+      if (!el) return;
+      const group = el.closest<HTMLElement>('.group');
+      const pileKey = group?.dataset.pile;
+      const whole = el.classList.contains('pile-grip');
+
+      if (!whole && e.key === 'ContextMenu' && el.dataset.id) {
+        e.preventDefault();
+        callbacksRef.current.onOpenPlacement(el.dataset.id, false);
+        return;
+      }
+
+      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && group && pileKey) {
+        e.preventDefault();
+        if (gesture) return;
+        const after = e.key === 'ArrowDown';
+        const item = whole ? group : el;
+        const target = (after ? item.nextElementSibling : item.previousElementSibling) as HTMLElement | null;
+        if (whole && target?.dataset.pile) {
+          const frontId = group.querySelector<HTMLElement>('.front')?.dataset.id;
+          if (frontId) {
+            callbacksRef.current.onPlace(frontId, pileKey, {
+              mode: 'place',
+              key: target.dataset.pile,
+              whole: true,
+              after,
+            });
+          }
+        } else if (!whole && el.dataset.id && target?.dataset.id) {
+          callbacksRef.current.onPlace(el.dataset.id, pileKey, {
+            mode: 'insert',
+            key: pileKey,
+            targetId: target.dataset.id,
+            after,
+          });
+        }
+        return;
+      }
+
+      if (whole || e.code !== 'Space' || !el.dataset.id) return;
+      const card = callbacksRef.current.cardsById.get(el.dataset.id);
+      if (!card || card.completed) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      cancelGesture();
+      const cardId = el.dataset.id;
+      gesture = {
+        id: cardId,
+        el,
+        keyboard: true,
+        x: 0,
+        y: 0,
+        at: performance.now(),
+        whole: false,
+        grip: false,
+        canSort: false,
+      };
+      el.classList.add('holding');
+      gesture.timer = setTimeout(() => {
+        cancelGesture();
+        callbacksRef.current.onComplete(cardId);
+      }, HOLD_MS);
+    };
+
+    const onRootKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && gesture?.keyboard) {
+        e.preventDefault();
+        const { id, at } = gesture;
+        cancelGesture();
+        if (performance.now() - at < 270) {
+          triggerTap(id);
+        }
+      }
+    };
+
+    const onFocusOut = () => {
+      if (gesture?.keyboard) cancelGesture();
+    };
+
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && gesture) cancelGesture();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) cancelGesture();
+    };
+
+    const onWindowBlur = () => {
+      cancelGesture();
+      clearCardLight();
+    };
+
+    root.addEventListener('pointerdown', onPointerDown);
+    root.addEventListener('pointermove', onRootPointerMove);
+    root.addEventListener('pointerleave', clearCardLight);
+    root.addEventListener('lostpointercapture', onLostCapture);
+    root.addEventListener('contextmenu', onContextMenu);
+    root.addEventListener('click', onRootClick);
+    root.addEventListener('keydown', onRootKeyDown);
+    root.addEventListener('keyup', onRootKeyUp);
+    root.addEventListener('focusout', onFocusOut);
+
+    window.addEventListener('pointermove', onWindowPointerMove);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', cancelGesture);
+    window.addEventListener('resize', cancelGesture);
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('keydown', onWindowKeyDown);
+    window.addEventListener('scroll', queueCardLight, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    lightMedia.addEventListener('change', clearCardLight);
+
+    return () => {
+      cancelGesture();
+      clearCardLight();
+      root.removeEventListener('pointerdown', onPointerDown);
+      root.removeEventListener('pointermove', onRootPointerMove);
+      root.removeEventListener('pointerleave', clearCardLight);
+      root.removeEventListener('lostpointercapture', onLostCapture);
+      root.removeEventListener('contextmenu', onContextMenu);
+      root.removeEventListener('click', onRootClick);
+      root.removeEventListener('keydown', onRootKeyDown);
+      root.removeEventListener('keyup', onRootKeyUp);
+      root.removeEventListener('focusout', onFocusOut);
+
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', cancelGesture);
+      window.removeEventListener('resize', cancelGesture);
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('keydown', onWindowKeyDown);
+      window.removeEventListener('scroll', queueCardLight);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      lightMedia.removeEventListener('change', clearCardLight);
+    };
+  }, []);
+
+  if (piles.length === 0) {
+    const empty = EMPTY_COPY[page];
+    return (
+      <div id="decks" ref={rootRef} role="region" data-page={page} aria-label={GROUPS[page].label}>
+        <div className="workspace-empty">
+          <Icon name={GROUPS[page].icon} />
+          <h2>{empty.title}</h2>
+          <p>{empty.body}</p>
+          {page === 'active' && (
+            <button type="button" className="outline" onClick={onOpenNew}>
+              {totalCards > 0 ? '新建卡片' : '新建第一张卡片'}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div id="decks" ref={rootRef} role="region" data-page={page} aria-label={GROUPS[page].label}>
+      {([0, 1] as const).map((column) => {
+        const lanePiles = piles.filter((p) => p.column === column);
+        return (
+          <div key={column} className="pile-lane" data-column={column}>
+            {lanePiles.map((pile) => {
+              const count = pile.cards.length;
+              const frontCard = pile.cards.at(-1);
+              const firstCard = pile.cards[0];
+              return (
+                <section
+                  key={pile.key}
+                  className="group"
+                  data-pile={pile.key}
+                  data-status={page}
+                  aria-label={`${count > 1 ? '卡摞' : '单张'}，${frontCard?.title ?? ''}`}
+                >
+                  <div className="pile-bar">
+                    <button
+                      type="button"
+                      className="pile-grip"
+                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                      title="按住移动整摞，或使用 Alt + ↑ / ↓"
+                    >
+                      <Icon name={count > 1 ? 'stack' : 'grid'} />
+                      {count > 1 ? `移动整摞 · ${count} 张` : '移动位置'}
+                    </button>
+                    {count > 1 && firstCard && (
+                      <button
+                        type="button"
+                        className="icon group-cycle"
+                        title="轮换前景卡"
+                        aria-label="轮换前景卡"
+                        onClick={() => onPromote(firstCard.id)}
+                      >
+                        <Icon name="cycle" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="deck" style={{ '--n': count - 1 } as CSSProperties}>
+                    {pile.cards.map((task, idx) => {
+                      const behind = count - idx - 1;
+                      return (
+                        <TaskCardView
+                          key={task.id}
+                          card={task}
+                          front={behind === 0}
+                          pos={idx}
+                          behind={Math.min(behind, 3)}
+                          showGrip
+                        />
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
+            <div className="lane-tail">{lanePiles.length > 0 ? '放到列末' : '拖到这里，单独放置'}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
