@@ -4,12 +4,14 @@ import '@/styles/cards.css';
 import '@/styles/editions.css';
 import '@/styles/workspace.css';
 
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
+
 export const metadata: Metadata = {
   title: '日序 · 任务卡工作台',
   description: '带实体卡片触感与生活温度的个人任务工作台',
   icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg',
+    icon: `${basePath}/icon.svg`,
+    apple: `${basePath}/icon.svg`,
   },
   appleWebApp: {
     capable: true,
