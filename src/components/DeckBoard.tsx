@@ -4,7 +4,8 @@ import type { CSSProperties } from 'react';
 import { useEffect, useRef } from 'react';
 import { GROUPS, HOLD_MS } from '@/domain/constants';
 import type { PagePile } from '@/domain/piles';
-import type { PlacementInstruction, TaskCard, TaskStatus } from '@/domain/schemas';
+import type { CardLook, PlacementInstruction, TaskCard, TaskStatus } from '@/domain/schemas';
+import { LookStrip } from './LookStrip';
 import { Icon } from './Icons';
 import { TaskCardView } from './TaskCardView';
 
@@ -21,6 +22,10 @@ interface DeckBoardProps {
   onComplete: (id: string) => void;
   onPlace: (id: string, sourceKey: string, instruction: PlacementInstruction) => void;
   onOpenPlacement: (id: string, whole: boolean) => void;
+  looksCardId: string | null;
+  onOpenLooks: (id: string) => void;
+  onCloseLooks: () => void;
+  onApplyLook: (id: string, look: CardLook) => void;
   onOpenNew: () => void;
 }
 
@@ -70,6 +75,10 @@ export function DeckBoard({
   onComplete,
   onPlace,
   onOpenPlacement,
+  looksCardId,
+  onOpenLooks,
+  onCloseLooks,
+  onApplyLook,
   onOpenNew,
 }: DeckBoardProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -620,6 +629,20 @@ export function DeckBoard({
                       <Icon name={count > 1 ? 'stack' : 'grid'} />
                       {filtering ? '筛选中' : count > 1 ? `移动整摞 · ${count} 张` : '移动位置'}
                     </button>
+                    {frontCard && (
+                      <button
+                        type="button"
+                        id={`look-trigger-${frontCard.id}`}
+                        className="icon pile-palette"
+                        aria-label="更换前景卡外观"
+                        title="更换前景卡外观"
+                        aria-expanded={looksCardId === frontCard.id}
+                        aria-controls={looksCardId === frontCard.id ? 'desk-look-strip' : undefined}
+                        onClick={() => looksCardId === frontCard.id ? onCloseLooks() : onOpenLooks(frontCard.id)}
+                      >
+                        <Icon name="palette" />
+                      </button>
+                    )}
                     {count > 1 && firstCard && (
                       <button
                         type="button"
@@ -647,6 +670,9 @@ export function DeckBoard({
                       );
                     })}
                   </div>
+                  {frontCard && looksCardId === frontCard.id && (
+                    <LookStrip key={frontCard.id} card={frontCard} onApply={onApplyLook} onClose={onCloseLooks} />
+                  )}
                 </section>
               );
             })}

@@ -19,7 +19,6 @@ import { applyPlacement, computePagePiles } from '@/domain/piles';
 import { classifyTask, dayKey } from '@/domain/schedule';
 import type { CardLook, PlacementInstruction, TaskCard, TaskStatus, WorkspaceKind } from '@/domain/schemas';
 import { workspaceRepository } from '@/storage/localRepository';
-import { AppearanceModal } from './AppearanceModal';
 import { AssistantModal } from './AssistantModal';
 import { CardEditorModal, type CardEditorSavePayload } from './CardEditorModal';
 import { DeckBoard, type ExtraFieldKey } from './DeckBoard';
@@ -102,7 +101,6 @@ function WorkbenchInner() {
     defaultDeadline: '',
     focusExtra: null,
   });
-  const [looksOpen, setLooksOpen] = useState(false);
   const [looksCardId, setLooksCardId] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -204,6 +202,11 @@ function WorkbenchInner() {
     return piles[0]?.cards.at(-1) ?? null;
   }, [selectedId, cardsById, nowTick, page, piles, matches]);
 
+  const closeLooks = useCallback(() => setLooksCardId(null), []);
+  if (looksCardId && !piles.some((pile) => pile.cards.at(-1)?.id === looksCardId)) {
+    setLooksCardId(null);
+  }
+
   const switchPage = (nextPage: TaskStatus) => {
     setPage(nextPage);
     if (typeof window !== 'undefined' && window.location.hash !== `#${nextPage}`) {
@@ -219,6 +222,7 @@ function WorkbenchInner() {
         if (loaded === null) {
           workspaceRepository.save(targetKind, nextRecords);
         }
+        setLooksCardId(null);
         setWorkspaceKind(targetKind);
         setRecords(nextRecords);
         setHasPersonal(workspaceRepository.hasPersonalWorkspace());
@@ -396,8 +400,6 @@ function WorkbenchInner() {
       const { records: next, card } = upsertCard(records, cardId, { look });
       commitRecords(next);
       setSelectedId(card.id);
-      setLooksOpen(false);
-      showToast(`已更新「${card.title}」的外观`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '更新外观失败');
     }
@@ -460,21 +462,6 @@ function WorkbenchInner() {
             <span className="wordmark">DAYFOLIO</span>
           </div>
           <nav className="workspace-nav" aria-label="工作台工具">
-            <button
-              type="button"
-              id="studio"
-              onClick={() => {
-                if (activeRecords.length === 0) {
-                  showToast('先新建一张卡片再定制外观吧');
-                  return;
-                }
-                setLooksCardId(selectedCard?.id ?? activeRecords[0]?.id ?? null);
-                setLooksOpen(true);
-              }}
-            >
-              <Icon name="palette" />
-              卡片外观
-            </button>
             <button type="button" id="assistant" onClick={() => setAssistantOpen(true)}>
               <Icon name="spark" />
               任务助手
@@ -564,6 +551,13 @@ function WorkbenchInner() {
             setSelectedId(id);
             openEditor(id, '', extra ?? null);
           }}
+          looksCardId={looksCardId}
+          onOpenLooks={(id) => {
+            setSelectedId(id);
+            setLooksCardId(id);
+          }}
+          onCloseLooks={closeLooks}
+          onApplyLook={handleApplyLook}
           onPromote={handlePromoteCard}
           onComplete={handleCompleteCard}
           onPlace={handlePlaceCard}
@@ -572,6 +566,19 @@ function WorkbenchInner() {
         />}
 
         <footer className="workspace-foot">
+          {selectedCard && (
+            <div className="selected-look">
+              <span>{selectedCard.title}</span>
+              <button type="button" className="outline" onClick={() => {
+                if (!piles.some((pile) => pile.cards.at(-1)?.id === selectedCard.id)) {
+                  handlePromoteCard(selectedCard.id);
+                }
+                setLooksCardId(selectedCard.id);
+              }}>
+                <Icon name="palette" />外观
+              </button>
+            </div>
+          )}
           <span id="saveStatus" role="status">
             <Icon name="drive" />
             {storageIssue || '已保存至本机'}
@@ -591,16 +598,6 @@ function WorkbenchInner() {
           onPostpone={handlePostpone}
           onDelete={handleDeleteCard}
           onUncomplete={handleUncompleteCard}
-        />
-      )}
-
-      {looksOpen && (
-        <AppearanceModal
-          open
-          cards={activeRecords}
-          initialCardId={looksCardId}
-          onClose={() => setLooksOpen(false)}
-          onApply={handleApplyLook}
         />
       )}
 

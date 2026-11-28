@@ -19,7 +19,6 @@ interface TaskCardViewProps {
   front: boolean;
   pos?: number;
   behind?: number;
-  preview?: boolean;
   showGrip?: boolean;
 }
 
@@ -28,7 +27,6 @@ export function TaskCardView({
   front,
   pos = 0,
   behind = 0,
-  preview = false,
   showGrip = false,
 }: TaskCardViewProps) {
   const paint = computeCardPaint(card);
@@ -152,14 +150,6 @@ export function TaskCardView({
       {showGrip && <span className="sort-grip" title="拖动这张卡" aria-hidden="true" />}
     </>
   );
-
-  if (preview) {
-    return (
-      <div className={className} data-edition={paint.edition} data-pattern={card.look.pattern} style={cardStyle}>
-        {innerContent}
-      </div>
-    );
-  }
 
   return (
     <button

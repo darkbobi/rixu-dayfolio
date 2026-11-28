@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { EDITIONS, EXTRA_PRESETS, PATTERNS, THEMES } from '@/domain/constants';
-import { checkSchedule, editionOf } from '@/domain/schedule';
-import type { CardEdition, CardPattern, CardTheme, TaskCard, WorkspaceKind } from '@/domain/schemas';
+import { EXTRA_PRESETS } from '@/domain/constants';
+import { checkSchedule } from '@/domain/schedule';
+import type { TaskCard, WorkspaceKind } from '@/domain/schemas';
 import { fetchTodayWeather, searchCities, type CityOption } from '@/lib/weather';
 import { PostponeControl } from './PostponeControl';
 import { Icon } from './Icons';
@@ -17,11 +17,6 @@ export interface CardEditorSavePayload {
   weather: string;
   weatherDay: string;
   place: string;
-  look: {
-    theme: CardTheme;
-    pattern: CardPattern;
-    edition?: CardEdition;
-  };
 }
 
 interface CardEditorModalProps {
@@ -72,10 +67,6 @@ export function CardEditorModal({
   const [cityQuery, setCityQuery] = useState('');
   const [cityOptions, setCityOptions] = useState<CityOption[]>([]);
   const [weatherStatus, setWeatherStatus] = useState('');
-
-  const [theme, setTheme] = useState<CardTheme>(card?.look.theme ?? 'amber');
-  const [pattern, setPattern] = useState<CardPattern>(card?.look.pattern ?? 'orbit');
-  const [edition, setEdition] = useState<CardEdition>(editionOf(card?.look));
 
   const [scheduleError, setScheduleError] = useState('');
   const [invalidField, setInvalidField] = useState<'start' | 'deadline' | null>(null);
@@ -167,8 +158,6 @@ export function CardEditorModal({
       return;
     }
 
-    const look: CardEditorSavePayload['look'] = { theme, pattern };
-    if (edition !== 'relief') look.edition = edition;
 
     const draft = {
       title: title.trim(),
@@ -179,7 +168,6 @@ export function CardEditorModal({
       weather: weatherOpen ? weather.trim() : '',
       weatherDay: weatherOpen && weather.trim() ? weatherDay : '',
       place: placeOpen ? place.trim() : '',
-      look,
     };
     const err = card && days !== undefined
       ? onPostpone(card.id, days, draft)
@@ -469,73 +457,6 @@ export function CardEditorModal({
               </div>
             </details>
 
-            <details id="appearanceOptions">
-              <summary>
-                <Icon name="palette" />
-                外观设置
-              </summary>
-              <div className="option-body">
-                <label>
-                  卡片版式
-                  <select
-                    name="edition"
-                    value={edition}
-                    onChange={(e) => setEdition(e.target.value as CardEdition)}
-                  >
-                    {(Object.entries(EDITIONS) as Array<[CardEdition, string]>).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <fieldset>
-                  <legend>卡片配色</legend>
-                  <div className="swatches">
-                    {(Object.entries(THEMES) as Array<[CardTheme, (typeof THEMES)[CardTheme]]>).map(
-                      ([key, palette]) => {
-                        const done = Boolean(card?.completed);
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            className="swatch"
-                            title={palette.name}
-                            aria-label={palette.name}
-                            aria-pressed={key === theme}
-                            style={
-                              {
-                                '--sample': done ? palette.dark : palette.light,
-                                color: done ? palette.foil : palette.ink,
-                              } as React.CSSProperties
-                            }
-                            onClick={() => setTheme(key)}
-                          >
-                            <Icon name="check" />
-                          </button>
-                        );
-                      },
-                    )}
-                  </div>
-                </fieldset>
-
-                <label>
-                  卡面线纹
-                  <select
-                    name="pattern"
-                    value={pattern}
-                    onChange={(e) => setPattern(e.target.value as CardPattern)}
-                  >
-                    {(Object.entries(PATTERNS) as Array<[CardPattern, string]>).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </details>
           </div>
 
           <p id="formError" role="alert">
