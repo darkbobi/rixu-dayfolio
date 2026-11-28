@@ -5,6 +5,7 @@ import { EDITIONS, EXTRA_PRESETS, PATTERNS, THEMES } from '@/domain/constants';
 import { checkSchedule, editionOf } from '@/domain/schedule';
 import type { CardEdition, CardPattern, CardTheme, TaskCard, WorkspaceKind } from '@/domain/schemas';
 import { fetchTodayWeather, searchCities, type CityOption } from '@/lib/weather';
+import { PostponeControl } from './PostponeControl';
 import { Icon } from './Icons';
 
 export interface CardEditorSavePayload {
@@ -31,7 +32,7 @@ interface CardEditorModalProps {
   workspaceKind: WorkspaceKind;
   onClose: () => void;
   onSave: (id: string | null, payload: CardEditorSavePayload) => string | null;
-  onPostpone: (id: string, preset: 'tomorrow' | 'nextWeek', draft: CardEditorSavePayload) => string | null;
+  onPostpone: (id: string, days: number, draft: CardEditorSavePayload) => string | null;
   onDelete?: (id: string) => void;
   onUncomplete?: (id: string) => void;
 }
@@ -146,8 +147,7 @@ export function CardEditorModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveDraft = (days?: number) => {
     setFormError('');
     setScheduleError('');
     setInvalidField(null);
@@ -181,10 +181,8 @@ export function CardEditorModal({
       place: placeOpen ? place.trim() : '',
       look,
     };
-    const submitter = (e.nativeEvent as SubmitEvent).submitter;
-    const preset = submitter instanceof HTMLButtonElement ? submitter.value : '';
-    const err = card && (preset === 'tomorrow' || preset === 'nextWeek')
-      ? onPostpone(card.id, preset, draft)
+    const err = card && days !== undefined
+      ? onPostpone(card.id, days, draft)
       : onSave(card?.id ?? null, draft);
 
     if (err) {
@@ -208,7 +206,7 @@ export function CardEditorModal({
         if (e.target === dialogRef.current) onClose();
       }}
     >
-      <form id="taskForm" onSubmit={handleSubmit}>
+      <form id="taskForm" onSubmit={(event) => { event.preventDefault(); saveDraft(); }}>
         <div className="dialog-head">
           <h2 id="editorTitle">{card ? `编辑${noun}` : `新建${noun}`}</h2>
           <button type="button" className="icon" onClick={onClose} aria-label="关闭">
@@ -569,10 +567,11 @@ export function CardEditorModal({
             <button type="submit" className="primary">
               保存卡片
             </button>
-            {card && !card.completed && <>
-              <button type="submit" className="outline" value="tomorrow">推迟到明天</button>
-              <button type="submit" className="outline" value="nextWeek">推迟到下周</button>
-            </>}
+            {card && !card.completed && (
+              <PostponeControl onPostpone={(days) => {
+                if (dialogRef.current?.querySelector('form')?.reportValidity()) saveDraft(days);
+              }} />
+            )}
           </div>
         </div>
 

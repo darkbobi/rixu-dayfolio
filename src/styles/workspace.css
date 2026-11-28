@@ -1099,3 +1099,11 @@ legend {
 .filter-search input { width: min(42vw, 16rem); min-width: 0; }
 .filter-bar [aria-pressed="true"] { background: var(--ink); color: white; }
 .dialog-foot-group, .detail-actions { flex-wrap: wrap; }
+
+.postpone-control, .postpone-control label {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+}
+.postpone-control label { white-space: nowrap; }
+.postpone-control input { width: 4em; text-align: center; }

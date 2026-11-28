@@ -215,11 +215,20 @@ describe('筛选和顺延', () => {
   });
 
   it('顺延全天截止，逾期任务回到待办', () => {
-    const next = postponeCard([card], card.id, 'tomorrow', FIXED_NOW + 1000).card;
+    const next = postponeCard([card], card.id, 1, FIXED_NOW + 1000).card;
     expect(next.deadline).toBe('2026-11-26');
     expect(next.start).toBeNull();
     expect(next.updatedAt).toBe(new Date(FIXED_NOW + 1000).toISOString());
     expect(classifyTask(next, FIXED_NOW)).toBe('active');
+  });
+
+  it('自定义天数可跨年并保留原截止时刻', () => {
+    const next = postponeCard([{ ...card, deadline: '2026-11-24T17:45' }], card.id, 40, FIXED_NOW).card;
+    expect(next.deadline).toBe('2027-01-04T17:45');
+  });
+
+  it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER])('拒绝无效天数 %s', (days) => {
+    expect(() => postponeCard([card], card.id, days, FIXED_NOW)).toThrow();
   });
 
   it.each([
@@ -227,7 +236,7 @@ describe('筛选和顺延', () => {
     ['2026-12-10', '2026-12-02', '2026-12-02T18:00'],
     [null, '2026-12-02', '2026-12-02T18:00'],
   ] as const)('跨月并校正开始时间 %s', (old, deadline, start) => {
-    const next = postponeCard([{ ...card, start: '2026-12-08T18:00', deadline: old }], card.id, 'nextWeek', FIXED_NOW).card;
+    const next = postponeCard([{ ...card, start: '2026-12-08T18:00', deadline: old }], card.id, 7, FIXED_NOW).card;
     expect(next.deadline).toBe(deadline);
     expect(next.start).toBe(start);
     expect(checkSchedule(next.start, next.deadline)).toBe('');

@@ -20,13 +20,15 @@ export function visibleCards(records: readonly TaskCard[]): TaskCard[] {
   return records.filter((c) => c.deletedAt === null);
 }
 
-export type PostponePreset = 'tomorrow' | 'nextWeek';
-
-export function postponeCard(records: readonly TaskCard[], id: string, preset: PostponePreset, now: number) {
+export function postponeCard(records: readonly TaskCard[], id: string, days: number, now: number) {
   const card = records.find((item) => item.id === id && !item.deletedAt);
   if (!card || card.completed) throw new Error('只能顺延未完成的卡片。');
   const target = new Date(now);
-  target.setDate(target.getDate() + (preset === 'tomorrow' ? 1 : 7));
+  if (!Number.isSafeInteger(days) || days < 1) throw new Error('请输入大于零的整数天数。');
+  target.setDate(target.getDate() + days);
+  if (!Number.isFinite(target.getTime()) || target.getFullYear() > 9999) {
+    throw new Error('顺延后的日期超出范围，请减少天数。');
+  }
   const date = dayKey(target);
   const deadline = date + (card.deadline?.slice(10) ?? '');
   let start = card.start;

@@ -7,7 +7,6 @@ import {
   completeCard,
   filterCards,
   postponeCard,
-  type PostponePreset,
   restoreCard,
   seedSampleCards,
   softDeleteCard,
@@ -25,6 +24,7 @@ import { AssistantModal } from './AssistantModal';
 import { CardEditorModal, type CardEditorSavePayload } from './CardEditorModal';
 import { DeckBoard, type ExtraFieldKey } from './DeckBoard';
 import { HelpAndDataModal } from './HelpAndDataModal';
+import { PostponeControl } from './PostponeControl';
 import { Icon } from './Icons';
 import { PlacementModal } from './PlacementModal';
 
@@ -254,13 +254,13 @@ function WorkbenchInner() {
     }
   };
 
-  const handlePostpone = (id: string, preset: PostponePreset, draft?: CardEditorSavePayload): string | null => {
+  const handlePostpone = (id: string, days: number, draft?: CardEditorSavePayload): string | null => {
     try {
       const now = Date.now();
       const original = cardsById.get(id);
       if (!original) throw new Error('这张卡已不存在');
       const base = draft ? upsertCard(records, id, draft, { now }).records : records;
-      const { records: next, card } = postponeCard(base, id, preset, now);
+      const { records: next, card } = postponeCard(base, id, days, now);
       commitRecords(next);
       setEditorState((prev) => ({ ...prev, open: false }));
       setSelectedId(id);
@@ -607,10 +607,9 @@ function WorkbenchInner() {
                     <Icon name="edit" />
                     编辑卡片
                   </button>
-                  {!selectedCard.completed && <>
-                    <button type="button" className="outline" onClick={() => handlePostpone(selectedCard.id, 'tomorrow')}>推迟到明天</button>
-                    <button type="button" className="outline" onClick={() => handlePostpone(selectedCard.id, 'nextWeek')}>推迟到下周</button>
-                  </>}
+                  {!selectedCard.completed && (
+                    <PostponeControl key={selectedCard.id} onPostpone={(days) => handlePostpone(selectedCard.id, days)} />
+                  )}
                   {selectedCard.completed && (
                     <button type="button" className="outline" onClick={() => handleUncompleteCard(selectedCard.id)}>
                       <Icon name="undo" />
