@@ -1,6 +1,6 @@
 'use client';
 
-import type { CSSProperties } from 'react';
+import { memo, type CSSProperties } from 'react';
 import {
   anchorOf,
   isDateOnly,
@@ -24,7 +24,16 @@ interface TaskCardViewProps {
   preview?: boolean;
 }
 
-export function TaskCardView({
+function sizePreview(node: HTMLSpanElement | null) {
+  if (!node || CSS.supports('transform', 'scale(calc(100cqw / 360px))')) return;
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry) node.style.setProperty('--preview-scale', String(entry.contentRect.width / 360));
+  });
+  observer.observe(node);
+  return () => observer.disconnect();
+}
+
+export const TaskCardView = memo(function TaskCardView({
   card,
   front,
   pos = 0,
@@ -152,6 +161,7 @@ export function TaskCardView({
         )}
       </span>
 
+      {front && !preview && <span className="card-light" aria-hidden="true" />}
       <span className="progress" />
       {showGrip && <span className="sort-grip" title="拖动这张卡" aria-hidden="true" />}
     </>
@@ -159,13 +169,11 @@ export function TaskCardView({
 
   if (preview) {
     return (
-      <svg className="preset-preview" viewBox="0 0 360 227" aria-hidden="true" focusable="false">
-        <foreignObject width="360" height="227">
-          <div className={className} data-edition={paint.edition} data-pattern={card.look.pattern} style={cardStyle}>
-            {innerContent}
-          </div>
-        </foreignObject>
-      </svg>
+      <span ref={sizePreview} className="preset-preview" aria-hidden="true">
+        <span className={className} data-edition={paint.edition} data-pattern={card.look.pattern} style={cardStyle}>
+          {innerContent}
+        </span>
+      </span>
     );
   }
 
@@ -184,4 +192,4 @@ export function TaskCardView({
       {innerContent}
     </button>
   );
-}
+});

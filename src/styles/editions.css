@@ -226,7 +226,7 @@
   width: 31%;
   height: 73%;
   opacity: 0.78;
-  filter: drop-shadow(0 3px 3px #12181d80);
+  filter: var(--art-shadow, drop-shadow(0 3px 3px #12181d80));
 }
 .task[data-edition="foil"]:not(.finished) .time-panel > .art {
   display: none;
@@ -350,7 +350,10 @@
     );
   color: #243e47;
   border-color: #daf0eee0;
-  backdrop-filter: blur(12px) saturate(125%);
+  contain: paint;
+}
+body:not(.is-sorting) .deck > .task[data-edition="glass"] {
+  backdrop-filter: blur(8px) saturate(125%);
 }
 .task[data-edition="glass"].front {
   box-shadow:

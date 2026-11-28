@@ -7,6 +7,7 @@ import { pilesInColumn, type PagePile } from '@/domain/piles';
 import type { CardLook, PlacementInstruction, TaskCard, TaskStatus } from '@/domain/schemas';
 import type { LookPreset } from '@/domain/lookPresets';
 import { LookStrip } from './LookStrip';
+import { plateUrl } from '@/lib/art';
 import { Icon } from './Icons';
 import { TaskCardView } from './TaskCardView';
 
@@ -53,6 +54,8 @@ interface GestureState {
   canSort: boolean;
   extra?: ExtraFieldKey;
   timer?: ReturnType<typeof setTimeout>;
+  latestX?: number;
+  latestY?: number;
   frame?: number;
   sort?: SortState;
 }
@@ -87,6 +90,26 @@ export function DeckBoard({
   onOpenNew,
 }: DeckBoardProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // 空闲时准备首屏的缩略图纹样，让打开预设的那一帧专注于排版。
+    const prepare = () => {
+      const urls = new Set(presets.slice(0, 6).map(({ look }) => plateUrl(look, page === 'done')));
+      for (const url of urls) {
+        const image = new Image();
+        image.decoding = 'async';
+        image.fetchPriority = 'low';
+        image.src = url;
+        void image.decode().catch(() => {});
+      }
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const idle = window.requestIdleCallback(prepare);
+      return () => window.cancelIdleCallback(idle);
+    }
+    const timer = setTimeout(prepare, 200);
+    return () => clearTimeout(timer);
+  }, [page, presets]);
+
   const callbacksRef = useRef({
     cardsById,
     onTapFront,
@@ -146,17 +169,17 @@ export function DeckBoard({
           clearCardLight();
           return;
         }
+        const light = card.querySelector<HTMLElement>('.card-light');
+        if (!light) return;
+        const rect = card.getBoundingClientRect();
+        const left = rect.left + card.clientLeft;
+        const top = rect.top + card.clientTop;
+        light.style.setProperty('--light-tx', `${x - left}px`);
+        light.style.setProperty('--light-ty', `${y - top}px`);
         if (litCard !== card) {
           if (litCard) delete litCard.dataset.lit;
-          litCard = card;
-        }
-        const face = card.querySelector<HTMLElement>('.face');
-        if (!face) return;
-        const rect = face.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          card.style.setProperty('--light-x', `${((x - rect.left) / rect.width) * 100}%`);
-          card.style.setProperty('--light-y', `${((y - rect.top) / rect.height) * 100}%`);
           card.dataset.lit = '';
+          litCard = card;
         }
       });
     };
@@ -167,6 +190,7 @@ export function DeckBoard({
       if (gesture.frame) cancelAnimationFrame(gesture.frame);
       gesture.el.classList.remove('holding');
       gesture.sort?.lifted.classList.remove('sort-source');
+      if (gesture.sort) document.body.classList.toggle('is-sorting', false);
       gesture.sort?.ghost.remove();
       gesture.sort?.marker.remove();
       gesture = null;
@@ -197,19 +221,16 @@ export function DeckBoard({
       marker.className = 'sort-marker';
       marker.setAttribute('aria-hidden', 'true');
       marker.hidden = true;
+      document.body.classList.toggle('is-sorting', true);
       document.body.append(ghost, marker);
       lifted.classList.add('sort-source');
       g.sort = { key: section.dataset.pile, lifted, ghost, marker, instruction: null };
     };
 
-    const positionSort = (g: GestureState, x: number, y: number) => {
-      const s = g.sort;
-      if (!s) return;
-      s.ghost.style.transform = `translate(${x - g.x + 8}px, ${y - g.y - 3}px) rotate(1deg)`;
+    const measureTarget = (g: GestureState, s: SortState, x: number, y: number) => {
       const hit = document.elementFromPoint(x, y);
       const hitDecks = hit?.closest('#decks');
       s.instruction = null;
-      s.marker.hidden = true;
       if (!hit || !hitDecks) return;
 
       let lane = hit.closest<HTMLElement>('.pile-lane');
@@ -300,32 +321,44 @@ export function DeckBoard({
         label = g.whole ? '整组移到这里' : '单独放在这里';
       }
 
-      const m = s.marker;
-      m.classList.toggle('merge-marker', height > 0);
-      m.dataset.label = label;
-      Object.assign(m.style, {
-        left: `${rect.left}px`,
-        top: `${top}px`,
-        width: `${rect.width}px`,
-        height: `${height}px`,
+      return { left: rect.left, top, width: rect.width, height, label };
+    };
+
+    const positionSort = (g: GestureState, x: number, y: number) => {
+      const s = g.sort;
+      if (!s) return;
+      const target = measureTarget(g, s, x, y);
+      s.ghost.style.transform = `translate3d(${x - g.x + 8}px, ${y - g.y - 3}px, 0) rotate(1deg)`;
+      const marker = s.marker;
+      if (marker.hidden !== !target) marker.hidden = !target;
+      if (!target) return;
+      marker.classList.toggle('merge-marker', target.height > 0);
+      if (marker.dataset.label !== target.label) marker.dataset.label = target.label;
+      Object.assign(marker.style, {
+        transform: `translate3d(${target.left}px, ${target.top}px, 0)`,
+        width: `${target.width}px`,
+        height: `${target.height}px`,
       });
-      m.hidden = false;
     };
 
     const trackSort = (g: GestureState, x: number, y: number) => {
-      if (g.frame) cancelAnimationFrame(g.frame);
-      positionSort(g, x, y);
-      const speed =
-        y < 52 ? -Math.ceil((52 - y) / 4) : y > window.innerHeight - 52 ? Math.ceil((y - window.innerHeight + 52) / 4) : 0;
-      if (speed && x >= 0 && x <= window.innerWidth) {
-        g.frame = requestAnimationFrame(() => {
-          const previous = window.scrollY;
+      g.latestX = x;
+      g.latestY = y;
+      if (g.frame !== undefined) return;
+      g.frame = requestAnimationFrame(() => {
+        g.frame = undefined;
+        if (gesture !== g) return;
+        const px = g.latestX ?? x;
+        const py = g.latestY ?? y;
+        positionSort(g, px, py);
+        const speed = py < 52 ? -Math.ceil((52 - py) / 4)
+          : py > window.innerHeight - 52 ? Math.ceil((py - window.innerHeight + 52) / 4) : 0;
+        if (speed && px >= 0 && px <= window.innerWidth) {
+          const before = window.scrollY;
           window.scrollBy(0, speed);
-          if (gesture === g && window.scrollY !== previous) {
-            trackSort(g, x, y);
-          }
-        });
-      }
+          if (window.scrollY !== before) trackSort(g, px, py);
+        }
+      });
     };
 
     const triggerTap = (id: string, extra?: ExtraFieldKey) => {

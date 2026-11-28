@@ -63,8 +63,7 @@
   inset: 0;
   pointer-events: none;
   opacity: 0.16;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 140 140' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.84' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23777' filter='url(%23n)' opacity='.72' d='M0 0h140v140H0z'/%3E%3C/svg%3E");
-  mix-blend-mode: multiply;
+  background-image: var(--paper-grain, none);
 }
 
 .task:after {
@@ -82,6 +81,7 @@
 }
 
 .progress {
+  will-change: transform;
   position: absolute;
   inset: 0;
   background: var(--card-ink);
@@ -188,7 +188,7 @@
   height: 112%;
   background: no-repeat center / contain;
   pointer-events: none;
-  filter: drop-shadow(1px 6px 3px #3f31151f);
+  filter: var(--art-shadow, drop-shadow(1px 6px 3px #3f31151f));
 }
 
 .card-head {
@@ -453,27 +453,22 @@
 
 /* Mouse specular light */
 @media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
-  #decks .task.front .face:after {
-    content: "";
+  .card-light {
     position: absolute;
-    inset: 0;
+    top: -40%;
+    left: -32%;
+    width: 64%;
+    height: 80%;
     z-index: 2;
     pointer-events: none;
-    background: radial-gradient(
-      ellipse 32% 40% at var(--light-x, 50%) var(--light-y, 50%),
-      #fff6 0%,
-      #fff2 42%,
-      transparent 100%
-    );
+    background: radial-gradient(ellipse closest-side, #fff6, #fff2 42%, transparent);
+    transform: translate3d(var(--light-tx, 0px), var(--light-ty, 0px), 0);
     opacity: 0;
     transition: opacity 0.12s ease-out;
   }
-  #decks .task.front[data-lit] .face:after {
+  [data-lit] .card-light {
     opacity: 0.62;
-  }
-  #decks .task.front.holding .face:after {
-    opacity: 0;
-    transition: none;
+    will-change: transform;
   }
 }
 
@@ -535,6 +530,7 @@
 }
 
 .sort-ghost {
+  will-change: transform;
   position: fixed;
   right: auto;
   pointer-events: none;
@@ -544,14 +540,16 @@
   box-shadow: 0 12px 24px #2224;
 }
 
-body:has(.sort-ghost),
-body:has(.sort-ghost) .task,
-body:has(.sort-ghost) .sort-grip {
+body.is-sorting,
+body.is-sorting .task,
+body.is-sorting .sort-grip {
   cursor: grabbing;
 }
 
 .sort-marker {
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: 21;
   pointer-events: none;
   border: 0;
