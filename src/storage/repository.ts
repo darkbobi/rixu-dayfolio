@@ -8,6 +8,7 @@ import type { TaskCard, WorkspaceKind } from '../domain/schemas';
  */
 export interface WorkspaceRepository {
   loadPresets(): LookPreset[];
+  deletePreset(id: string): LookPreset[];
   savePreset(draft: LookPreset): LookPreset[];
   subscribePresetChanges(listener: () => void): () => void;
   hasPersonalWorkspace(): boolean;

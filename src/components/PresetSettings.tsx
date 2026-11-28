@@ -17,16 +17,18 @@ const example: TaskCard = {
 
 interface Props {
   presets: readonly LookPreset[];
+  onDelete: (id: string) => string | null;
   onSave: (draft: LookPreset) => string | null;
   onClose: () => void;
 }
 
-export function PresetSettings({ presets, onSave, onClose }: Props) {
+export function PresetSettings({ presets, onSave, onDelete, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<LookPreset | null>(null);
   const [error, setError] = useState('');
+  const savedPreset = presets.find((preset) => preset.id === draft?.id);
   const editing = draft !== null;
 
   useEffect(() => {
@@ -88,7 +90,15 @@ export function PresetSettings({ presets, onSave, onClose }: Props) {
             </div></fieldset>
             {error && <p role="alert">{error}</p>}
           </div>
-          <div className="dialog-foot">
+          <div className="dialog-foot preset-edit-actions">
+            {savedPreset && (
+              <button type="button" className="danger" onClick={() => {
+                if (!window.confirm(`删除预设「${savedPreset.name}」？已使用它的卡片会保留当前外观。`)) return;
+                const message = onDelete(savedPreset.id);
+                if (message) setError(message);
+                else setDraft(null);
+              }}>删除预设</button>
+            )}
             <button type="button" className="outline" onClick={() => setDraft(null)}>取消</button>
             <button type="submit" className="primary">保存预设</button>
           </div>

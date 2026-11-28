@@ -40,6 +40,7 @@ export function LookStrip({ presets, card, onApply, onClose }: LookStripProps) {
 
   return (
     <div ref={panel} id="desk-look-strip" className="look-strip preset-grid" role="group" aria-label={`${card.title}的外观预设`}>
+      {presets.length === 0 && <p className="preset-empty">暂无预设，可在右上角「外观预设」中新建。</p>}
       {presets.map((preset) => (
         <button key={preset.id} type="button" className="preset-tile" aria-label={preset.name} aria-pressed={sameLook(card.look, preset.look)}
           onClick={() => onApply(card.id, preset.look)}>

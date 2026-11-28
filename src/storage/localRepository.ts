@@ -24,6 +24,12 @@ export class LocalStorageRepository implements WorkspaceRepository {
     return next;
   }
 
+  deletePreset(id: string): LookPreset[] {
+    const next = this.loadPresets().filter((preset) => preset.id !== id);
+    window.localStorage.setItem(PRESETS_KEY, JSON.stringify(next));
+    return next;
+  }
+
   subscribePresetChanges(listener: () => void): () => void {
     const handler = (event: StorageEvent) => {
       if (event.key === PRESETS_KEY || event.key === null) listener();

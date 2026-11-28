@@ -115,6 +115,15 @@ function WorkbenchInner() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => workspaceRepository.subscribePresetChanges(() => setLibrary(readPresetLibrary())), []);
 
+  const deletePreset = (id: string) => {
+    try {
+      setLibrary({ items: workspaceRepository.deletePreset(id), issue: '' });
+      return null;
+    } catch {
+      return '预设删除失败，请检查本机存储后重试';
+    }
+  };
+
   const savePreset = (draft: LookPreset) => {
     try {
       setLibrary({ items: workspaceRepository.savePreset(draft), issue: '' });
@@ -589,7 +598,7 @@ function WorkbenchInner() {
         />
       )}
 
-      {settingsOpen && <PresetSettings presets={library.items} onSave={savePreset} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <PresetSettings presets={library.items} onSave={savePreset} onDelete={deletePreset} onClose={() => setSettingsOpen(false)} />}
 
       {assistantOpen && (
         <AssistantModal
