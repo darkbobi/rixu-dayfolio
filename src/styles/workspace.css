@@ -340,7 +340,7 @@ main,
   box-shadow: 0 5px 14px -7px #52432d55;
 }
 
-.look-row, .look-actions, .selected-look {
+.look-row, .look-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -389,8 +389,6 @@ main,
 @media (pointer: coarse) {
   .look-strip button { min-height: 44px; min-width: 44px; }
 }
-.selected-look { min-width: 0; gap: 8px; margin-right: auto; }
-.selected-look span { overflow-wrap: anywhere; }
 
 .group.sort-ghost .pile-bar {
   visibility: hidden;
@@ -449,26 +447,6 @@ body:has(.sort-ghost) .lane-tail {
 
 .workspace-empty button {
   margin-top: 9px;
-}
-
-/* Save status */
-.workspace-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-  padding-block: 6px 28px;
-  border-top: 1px solid var(--line);
-  margin-top: 32px;
-}
-
-#saveStatus {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  min-height: 44px;
-  font-size: 12px;
-  color: var(--muted);
 }
 
 /* Dialogs & Forms */
@@ -1011,9 +989,6 @@ legend {
   .lane-tail:not(:only-child) {
     min-height: 28px;
     margin-top: -6px;
-  }
-  .workspace-foot {
-    margin-top: 24px;
   }
   #taskForm {
     max-height: min(92dvh, 800px);

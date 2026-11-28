@@ -91,7 +91,6 @@ function WorkbenchInner() {
   const [records, setRecords] = useState<TaskCard[]>(initial.records);
   const [storageIssue, setStorageIssue] = useState<string>(initial.storageIssue);
   const [page, setPage] = useState<TaskStatus>(() => readHashStatus());
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [showFirstHint, setShowFirstHint] = useState<boolean>(() => !workspaceRepository.hasSeenFirstHint());
 
@@ -196,12 +195,6 @@ function WorkbenchInner() {
     return counts;
   }, [activeRecords, nowTick]);
 
-  const selectedCard = useMemo(() => {
-    const candidate = selectedId ? cardsById.get(selectedId) : undefined;
-    if (candidate && matches.includes(candidate) && classifyTask(candidate, nowTick) === page) return candidate;
-    return piles[0]?.cards.at(-1) ?? null;
-  }, [selectedId, cardsById, nowTick, page, piles, matches]);
-
   const closeLooks = useCallback(() => setLooksCardId(null), []);
   if (looksCardId && !piles.some((pile) => pile.cards.at(-1)?.id === looksCardId)) {
     setLooksCardId(null);
@@ -226,7 +219,6 @@ function WorkbenchInner() {
         setWorkspaceKind(targetKind);
         setRecords(nextRecords);
         setHasPersonal(workspaceRepository.hasPersonalWorkspace());
-        setSelectedId(null);
         setStorageIssue('');
         showToast(targetKind === 'personal' ? '已切换到我的工作台' : '已切换到示例工作台');
       } catch {
@@ -246,7 +238,6 @@ function WorkbenchInner() {
       const { records: next, card } = upsertCard(records, id, payload, { front: !id, now });
       commitRecords(next);
       setNowTick(now);
-      setSelectedId(card.id);
       setEditorState((prev) => ({ ...prev, open: false }));
       const dest = classifyTask(card, now);
       if (dest !== page) switchPage(dest);
@@ -266,7 +257,6 @@ function WorkbenchInner() {
       const { records: next, card } = postponeCard(base, id, days, now);
       commitRecords(next);
       setEditorState((prev) => ({ ...prev, open: false }));
-      setSelectedId(id);
       setNowTick(now);
       switchPage('active');
       showToast(`「${card.title}」已推迟至 ${card.deadline?.replace('T', ' ')}`, {
@@ -304,7 +294,6 @@ function WorkbenchInner() {
             try {
               const restoredRes = restoreCard(next, deleted.id, Date.now());
               commitRecords(restoredRes.records);
-              setSelectedId(deleted.id);
               showToast(`已恢复「${deleted.title}」`);
             } catch {
               showToast('撤销删除失败');
@@ -327,14 +316,12 @@ function WorkbenchInner() {
         const { records: next, card } = completeCard(records, id, now);
         commitRecords(next);
         setNowTick(now);
-        setSelectedId(card.id);
         showToast(`「${card.title}」已移入已完成`, {
           label: '撤销',
           onAction: () => {
             try {
               const undoRes = uncompleteCard(next, card.id, Date.now());
               commitRecords(undoRes.records);
-              setSelectedId(card.id);
               showToast(`已将「${card.title}」移回未完成`);
             } catch {
               showToast('撤销失败');
@@ -355,7 +342,6 @@ function WorkbenchInner() {
         const { records: next, card } = uncompleteCard(records, id, now);
         commitRecords(next);
         setNowTick(now);
-        setSelectedId(card.id);
         setEditorState((prev) => ({ ...prev, open: false }));
         const dest = classifyTask(card, now);
         switchPage(dest);
@@ -373,7 +359,6 @@ function WorkbenchInner() {
         const now = Date.now();
         const { records: next } = upsertCard(records, id, {}, { front: true, now });
         commitRecords(next);
-        setSelectedId(id);
       } catch (err) {
         showToast(`未能抽卡：${err instanceof Error ? err.message : '未知错误'}`);
       }
@@ -387,7 +372,6 @@ function WorkbenchInner() {
         const now = Date.now();
         const next = applyPlacement(records, page, cardId, sourceKey, instruction, now);
         commitRecords(next);
-        setSelectedId(cardId);
       } catch (err) {
         showToast(`摆放未保存：${err instanceof Error ? err.message : '位置已变化'}`);
       }
@@ -397,9 +381,8 @@ function WorkbenchInner() {
 
   const handleApplyLook = (cardId: string, look: CardLook) => {
     try {
-      const { records: next, card } = upsertCard(records, cardId, { look });
+      const { records: next } = upsertCard(records, cardId, { look });
       commitRecords(next);
-      setSelectedId(card.id);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '更新外观失败');
     }
@@ -411,7 +394,6 @@ function WorkbenchInner() {
     if (res.mutated) {
       commitRecords(res.records);
       setNowTick(now);
-      if (res.affectedCardId) setSelectedId(res.affectedCardId);
     }
     return { reply: res.reply, resolvedDay: res.resolvedDay };
   };
@@ -492,6 +474,8 @@ function WorkbenchInner() {
           </div>
         </header>
 
+        {storageIssue && <p role="alert">{storageIssue}</p>}
+
         <nav className="page-links" aria-label="任务分区">
           {(['active', 'late', 'done'] as const).map((status) => (
             <a
@@ -547,15 +531,9 @@ function WorkbenchInner() {
           piles={piles}
           totalCards={activeRecords.length}
           cardsById={cardsById}
-          onTapFront={(id, extra) => {
-            setSelectedId(id);
-            openEditor(id, '', extra ?? null);
-          }}
+          onTapFront={(id, extra) => openEditor(id, '', extra ?? null)}
           looksCardId={looksCardId}
-          onOpenLooks={(id) => {
-            setSelectedId(id);
-            setLooksCardId(id);
-          }}
+          onOpenLooks={setLooksCardId}
           onCloseLooks={closeLooks}
           onApplyLook={handleApplyLook}
           onPromote={handlePromoteCard}
@@ -565,25 +543,6 @@ function WorkbenchInner() {
           onOpenNew={() => openEditor(null)}
         />}
 
-        <footer className="workspace-foot">
-          {selectedCard && (
-            <div className="selected-look">
-              <span>{selectedCard.title}</span>
-              <button type="button" className="outline" onClick={() => {
-                if (!piles.some((pile) => pile.cards.at(-1)?.id === selectedCard.id)) {
-                  handlePromoteCard(selectedCard.id);
-                }
-                setLooksCardId(selectedCard.id);
-              }}>
-                <Icon name="palette" />外观
-              </button>
-            </div>
-          )}
-          <span id="saveStatus" role="status">
-            <Icon name="drive" />
-            {storageIssue || '已保存至本机'}
-          </span>
-        </footer>
       </main>
 
       {editorState.open && (
