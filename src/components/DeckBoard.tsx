@@ -13,6 +13,7 @@ export type ExtraFieldKey = 'mood' | 'weather' | 'place';
 interface DeckBoardProps {
   page: TaskStatus;
   piles: readonly PagePile[];
+  filtering: boolean;
   totalCards: number;
   cardsById: ReadonlyMap<string, TaskCard>;
   onTapFront: (id: string, extra?: ExtraFieldKey) => void;
@@ -61,6 +62,7 @@ function isExtraKey(value: string | undefined): value is ExtraFieldKey {
 export function DeckBoard({
   page,
   piles,
+  filtering,
   totalCards,
   cardsById,
   onTapFront,
@@ -351,7 +353,7 @@ export function DeckBoard({
         at: performance.now(),
         whole,
         grip,
-        canSort: grip || (e.pointerType !== 'touch' && el.hasAttribute('aria-keyshortcuts')),
+        canSort: !filtering && (grip || (e.pointerType !== 'touch' && el.hasAttribute('aria-keyshortcuts'))),
         extra: isExtraKey(rawExtra) ? rawExtra : undefined,
       };
       try {
@@ -439,6 +441,7 @@ export function DeckBoard({
       const pileKey = group?.dataset.pile;
       const whole = el.classList.contains('pile-grip');
 
+      if (filtering && (e.key === 'ContextMenu' || e.altKey)) return;
       if (!whole && e.key === 'ContextMenu' && el.dataset.id) {
         e.preventDefault();
         callbacksRef.current.onOpenPlacement(el.dataset.id, false);
@@ -568,7 +571,7 @@ export function DeckBoard({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       lightMedia.removeEventListener('change', clearCardLight);
     };
-  }, []);
+  }, [filtering]);
 
   if (piles.length === 0) {
     const empty = EMPTY_COPY[page];
@@ -610,11 +613,12 @@ export function DeckBoard({
                     <button
                       type="button"
                       className="pile-grip"
+                      disabled={filtering}
                       aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                      title="按住移动整摞，或使用 Alt + ↑ / ↓"
+                      title={filtering ? "清除筛选后可整理位置" : "按住移动整摞，或使用 Alt + ↑ / ↓"}
                     >
                       <Icon name={count > 1 ? 'stack' : 'grid'} />
-                      {count > 1 ? `移动整摞 · ${count} 张` : '移动位置'}
+                      {filtering ? '筛选中' : count > 1 ? `移动整摞 · ${count} 张` : '移动位置'}
                     </button>
                     {count > 1 && firstCard && (
                       <button
@@ -638,7 +642,7 @@ export function DeckBoard({
                           front={behind === 0}
                           pos={idx}
                           behind={Math.min(behind, 3)}
-                          showGrip
+                          showGrip={!filtering}
                         />
                       );
                     })}
@@ -646,7 +650,7 @@ export function DeckBoard({
                 </section>
               );
             })}
-            <div className="lane-tail">{lanePiles.length > 0 ? '放到列末' : '拖到这里，单独放置'}</div>
+            {!filtering && <div className="lane-tail">{lanePiles.length > 0 ? '放到列末' : '拖到这里，单独放置'}</div>}
           </div>
         );
       })}

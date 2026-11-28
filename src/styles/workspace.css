@@ -1092,3 +1092,10 @@ legend {
     grid-template-columns: 1fr;
   }
 }
+
+.filter-bar, .filter-search { display: flex; align-items: center; gap: .5rem; }
+.filter-bar { justify-content: space-between; margin-block: .75rem; }
+.filter-search { min-width: 0; }
+.filter-search input { width: min(42vw, 16rem); min-width: 0; }
+.filter-bar [aria-pressed="true"] { background: var(--ink); color: white; }
+.dialog-foot-group, .detail-actions { flex-wrap: wrap; }

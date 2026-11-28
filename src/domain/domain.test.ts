@@ -3,6 +3,8 @@ import { executeAssistantCommand } from './assistant';
 import { mergeImportedCards, parseBackupJson, serializeBackup } from './backup';
 import {
   completeCard,
+  filterCards,
+  postponeCard,
   restoreCard,
   seedSampleCards,
   softDeleteCard,
@@ -198,5 +200,36 @@ describe('assistant commands', () => {
 
     const deleted = executeAssistantCommand(undone.records, '删除 补齐单测', '2026-11-25', FIXED_NOW, makeId);
     expect(visibleCards(deleted.records)).toHaveLength(0);
+  });
+});
+
+describe('筛选和顺延', () => {
+  const { card } = upsertCard([], null, { title: 'Alpha', deadline: '2026-11-24' }, { now: FIXED_NOW });
+
+  it.each(['title', 'body', 'mood', 'weather', 'place'])('匹配字段 %s，支持组合筛选', (field) => {
+    const match = { ...card, [field]: 'A Studio', start: '2026-11-25T08:00' };
+    const due = { ...card, deadline: '2026-11-25' };
+    expect(filterCards([card, due, match], '  TUD ', true, FIXED_NOW)).toEqual([match]);
+    expect(filterCards([card, due, match], '', true, FIXED_NOW)).toEqual([due, match]);
+    expect(filterCards([card], ' alpha ', false, FIXED_NOW)).toEqual([card]);
+  });
+
+  it('顺延全天截止，逾期任务回到待办', () => {
+    const next = postponeCard([card], card.id, 'tomorrow', FIXED_NOW + 1000).card;
+    expect(next.deadline).toBe('2026-11-26');
+    expect(next.start).toBeNull();
+    expect(next.updatedAt).toBe(new Date(FIXED_NOW + 1000).toISOString());
+    expect(classifyTask(next, FIXED_NOW)).toBe('active');
+  });
+
+  it.each([
+    ['2026-12-10T09:15', '2026-12-02T09:15', '2026-12-02T09:15'],
+    ['2026-12-10', '2026-12-02', '2026-12-02T18:00'],
+    [null, '2026-12-02', '2026-12-02T18:00'],
+  ] as const)('跨月并校正开始时间 %s', (old, deadline, start) => {
+    const next = postponeCard([{ ...card, start: '2026-12-08T18:00', deadline: old }], card.id, 'nextWeek', FIXED_NOW).card;
+    expect(next.deadline).toBe(deadline);
+    expect(next.start).toBe(start);
+    expect(checkSchedule(next.start, next.deadline)).toBe('');
   });
 });

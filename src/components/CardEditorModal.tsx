@@ -31,6 +31,7 @@ interface CardEditorModalProps {
   workspaceKind: WorkspaceKind;
   onClose: () => void;
   onSave: (id: string | null, payload: CardEditorSavePayload) => string | null;
+  onPostpone: (id: string, preset: 'tomorrow' | 'nextWeek', draft: CardEditorSavePayload) => string | null;
   onDelete?: (id: string) => void;
   onUncomplete?: (id: string) => void;
 }
@@ -43,6 +44,7 @@ export function CardEditorModal({
   workspaceKind,
   onClose,
   onSave,
+  onPostpone,
   onDelete,
   onUncomplete,
 }: CardEditorModalProps) {
@@ -168,7 +170,7 @@ export function CardEditorModal({
     const look: CardEditorSavePayload['look'] = { theme, pattern };
     if (edition !== 'relief') look.edition = edition;
 
-    const err = onSave(card?.id ?? null, {
+    const draft = {
       title: title.trim(),
       start: startVal,
       deadline: deadlineVal,
@@ -178,7 +180,12 @@ export function CardEditorModal({
       weatherDay: weatherOpen && weather.trim() ? weatherDay : '',
       place: placeOpen ? place.trim() : '',
       look,
-    });
+    };
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    const preset = submitter instanceof HTMLButtonElement ? submitter.value : '';
+    const err = card && (preset === 'tomorrow' || preset === 'nextWeek')
+      ? onPostpone(card.id, preset, draft)
+      : onSave(card?.id ?? null, draft);
 
     if (err) {
       setFormError(`保存失败：${err}`);
@@ -562,8 +569,13 @@ export function CardEditorModal({
             <button type="submit" className="primary">
               保存卡片
             </button>
+            {card && !card.completed && <>
+              <button type="submit" className="outline" value="tomorrow">推迟到明天</button>
+              <button type="submit" className="outline" value="nextWeek">推迟到下周</button>
+            </>}
           </div>
         </div>
+
       </form>
     </dialog>
   );

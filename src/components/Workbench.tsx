@@ -5,6 +5,9 @@ import { executeAssistantCommand } from '@/domain/assistant';
 import { mergeImportedCards, parseBackupJson, serializeBackup } from '@/domain/backup';
 import {
   completeCard,
+  filterCards,
+  postponeCard,
+  type PostponePreset,
   restoreCard,
   seedSampleCards,
   softDeleteCard,
@@ -28,7 +31,7 @@ import { PlacementModal } from './PlacementModal';
 interface ToastState {
   message: string;
   actionLabel?: string;
-  onAction?: () => void;
+  onAction?: (latest: TaskCard[]) => void;
 }
 
 interface EditorState {
@@ -113,7 +116,7 @@ function WorkbenchInner() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback((message: string, action?: { label: string; onAction: () => void }) => {
+  const showToast = useCallback((message: string, action?: { label: string; onAction: (latest: TaskCard[]) => void }) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({
       message,
@@ -178,7 +181,15 @@ function WorkbenchInner() {
 
   const activeRecords = useMemo(() => visibleCards(records), [records]);
   const cardsById = useMemo(() => new Map(activeRecords.map((c) => [c.id, c])), [activeRecords]);
-  const piles = useMemo(() => computePagePiles(records, page, nowTick), [records, page, nowTick]);
+  const [keyword, setKeyword] = useState('');
+  const [todayOnly, setTodayOnly] = useState(false);
+  const filtering = Boolean(keyword.trim()) || todayOnly;
+  const matches = useMemo(() => filterCards(activeRecords, keyword, todayOnly, nowTick), [activeRecords, keyword, todayOnly, nowTick]);
+  const piles = useMemo(() => computePagePiles(matches, page, nowTick), [matches, page, nowTick]);
+  const clearFilters = () => {
+    setKeyword('');
+    setTodayOnly(false);
+  };
 
   const statusCounts = useMemo(() => {
     const counts: Record<TaskStatus, number> = { active: 0, late: 0, done: 0 };
@@ -190,9 +201,9 @@ function WorkbenchInner() {
 
   const selectedCard = useMemo(() => {
     const candidate = selectedId ? cardsById.get(selectedId) : undefined;
-    if (candidate && classifyTask(candidate, nowTick) === page) return candidate;
+    if (candidate && matches.includes(candidate) && classifyTask(candidate, nowTick) === page) return candidate;
     return piles[0]?.cards.at(-1) ?? null;
-  }, [selectedId, cardsById, nowTick, page, piles]);
+  }, [selectedId, cardsById, nowTick, page, piles, matches]);
 
   const switchPage = (nextPage: TaskStatus) => {
     setPage(nextPage);
@@ -240,6 +251,40 @@ function WorkbenchInner() {
       return null;
     } catch (err) {
       return err instanceof Error ? err.message : '保存失败，请重试。';
+    }
+  };
+
+  const handlePostpone = (id: string, preset: PostponePreset, draft?: CardEditorSavePayload): string | null => {
+    try {
+      const now = Date.now();
+      const original = cardsById.get(id);
+      if (!original) throw new Error('这张卡已不存在');
+      const base = draft ? upsertCard(records, id, draft, { now }).records : records;
+      const { records: next, card } = postponeCard(base, id, preset, now);
+      commitRecords(next);
+      setEditorState((prev) => ({ ...prev, open: false }));
+      setSelectedId(id);
+      setNowTick(now);
+      switchPage('active');
+      showToast(`「${card.title}」已推迟至 ${card.deadline?.replace('T', ' ')}`, {
+        label: '撤销',
+        onAction: (latest) => {
+          const current = latest.find((item) => item.id === id && !item.deletedAt);
+          if (!current || current.start !== card.start || current.deadline !== card.deadline) {
+            showToast('卡片日程已变更');
+            return;
+          }
+          const restored = upsertCard(latest, id, { start: original.start, deadline: original.deadline });
+          commitRecords(restored.records);
+          switchPage(classifyTask(restored.card));
+          showToast('已恢复原日程');
+        },
+      });
+      return null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '顺延失败';
+      showToast(message);
+      return message;
     }
   };
 
@@ -487,7 +532,15 @@ function WorkbenchInner() {
           </button>
         </nav>
 
-        {showFirstHint && (
+        <div className="filter-bar">
+          <div className="filter-search">
+            <input aria-label="搜索卡片" placeholder="搜索卡片" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+            {keyword && <button type="button" aria-label="清空搜索" onClick={() => setKeyword('')}>清空</button>}
+          </div>
+          <button type="button" className="outline" aria-pressed={todayOnly} onClick={() => setTodayOnly(!todayOnly)}>只看今天</button>
+        </div>
+
+        {showFirstHint && !filtering && (
           <aside id="firstHint" aria-label="首次使用提示">
             <Icon name="hand" />
             <span>试试拖动卡片叠放，长按卡面即可完成。</span>
@@ -497,7 +550,13 @@ function WorkbenchInner() {
           </aside>
         )}
 
-        <DeckBoard
+        {filtering && !piles.length ? (
+          <div className="workspace-empty">
+            <h2>这一栏暂无匹配的卡片</h2>
+            <button type="button" className="outline" onClick={clearFilters}>清除筛选</button>
+          </div>
+        ) : <DeckBoard
+          filtering={filtering}
           page={page}
           piles={piles}
           totalCards={activeRecords.length}
@@ -511,7 +570,7 @@ function WorkbenchInner() {
           onPlace={handlePlaceCard}
           onOpenPlacement={(cardId, whole) => setPlacementState({ open: true, cardId, whole })}
           onOpenNew={() => openEditor(null)}
-        />
+        />}
 
         <footer className="workspace-foot">
           {selectedCard && (
@@ -548,6 +607,10 @@ function WorkbenchInner() {
                     <Icon name="edit" />
                     编辑卡片
                   </button>
+                  {!selectedCard.completed && <>
+                    <button type="button" className="outline" onClick={() => handlePostpone(selectedCard.id, 'tomorrow')}>推迟到明天</button>
+                    <button type="button" className="outline" onClick={() => handlePostpone(selectedCard.id, 'nextWeek')}>推迟到下周</button>
+                  </>}
                   {selectedCard.completed && (
                     <button type="button" className="outline" onClick={() => handleUncompleteCard(selectedCard.id)}>
                       <Icon name="undo" />
@@ -578,6 +641,7 @@ function WorkbenchInner() {
           workspaceKind={workspaceKind}
           onClose={() => setEditorState((prev) => ({ ...prev, open: false }))}
           onSave={handleSaveCard}
+          onPostpone={handlePostpone}
           onDelete={handleDeleteCard}
           onUncomplete={handleUncompleteCard}
         />
@@ -646,7 +710,7 @@ function WorkbenchInner() {
                 onClick={() => {
                   const fn = toast.onAction;
                   setToast(null);
-                  fn?.();
+                  fn?.(records);
                 }}
               >
                 {toast.actionLabel}

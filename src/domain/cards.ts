@@ -20,6 +20,33 @@ export function visibleCards(records: readonly TaskCard[]): TaskCard[] {
   return records.filter((c) => c.deletedAt === null);
 }
 
+export type PostponePreset = 'tomorrow' | 'nextWeek';
+
+export function postponeCard(records: readonly TaskCard[], id: string, preset: PostponePreset, now: number) {
+  const card = records.find((item) => item.id === id && !item.deletedAt);
+  if (!card || card.completed) throw new Error('只能顺延未完成的卡片。');
+  const target = new Date(now);
+  target.setDate(target.getDate() + (preset === 'tomorrow' ? 1 : 7));
+  const date = dayKey(target);
+  const deadline = date + (card.deadline?.slice(10) ?? '');
+  let start = card.start;
+  if (start && checkSchedule(start, deadline)) {
+    start = deadline.length === 10 ? date + start.slice(10) : deadline;
+  }
+  return upsertCard(records, id, { start, deadline }, { now });
+}
+
+export function filterCards(records: readonly TaskCard[], keyword: string, todayOnly: boolean, now: number) {
+  const query = keyword.trim().toLowerCase();
+  const today = dayKey(new Date(now));
+  return records.filter((card) => {
+    if (card.deletedAt) return false;
+    if (todayOnly && card.start?.slice(0, 10) !== today && card.deadline?.slice(0, 10) !== today) return false;
+    return !query || [card.title, card.body, card.mood, card.weather, card.place]
+      .some((field) => field?.toLowerCase().includes(query));
+  });
+}
+
 export function upsertCard(
   records: readonly TaskCard[],
   id: string | null,
