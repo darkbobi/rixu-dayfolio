@@ -20,6 +20,7 @@ interface TaskCardViewProps {
   pos?: number;
   behind?: number;
   showGrip?: boolean;
+  preview?: boolean;
 }
 
 export function TaskCardView({
@@ -28,6 +29,7 @@ export function TaskCardView({
   pos = 0,
   behind = 0,
   showGrip = false,
+  preview = false,
 }: TaskCardViewProps) {
   const paint = computeCardPaint(card);
   const stamp = anchorOf(card);
@@ -150,6 +152,18 @@ export function TaskCardView({
       {showGrip && <span className="sort-grip" title="拖动这张卡" aria-hidden="true" />}
     </>
   );
+
+  if (preview) {
+    return (
+      <svg className="preset-preview" viewBox="0 0 360 227" aria-hidden="true" focusable="false">
+        <foreignObject width="360" height="227">
+          <div className={className} data-edition={paint.edition} data-pattern={card.look.pattern} style={cardStyle}>
+            {innerContent}
+          </div>
+        </foreignObject>
+      </svg>
+    );
+  }
 
   return (
     <button

@@ -1,9 +1,11 @@
+import { initialPresets, LookLibrarySchema, saveLookPreset, type LookPreset } from '../domain/lookPresets';
 import type { TaskCard, WorkspaceKind } from '../domain/schemas';
 import { migrateRawRecords } from './migrate';
 import type { WorkspaceRepository } from './repository';
 
 const PERSONAL_KEY = 'rixu.workbench.v1';
 const SAMPLE_KEY = 'rixu.workbench.sample.v1';
+const PRESETS_KEY = 'rixu.look-presets.v1';
 const HINT_SEEN_KEY = 'rixu.workbench.hint-seen.v1';
 
 function storageKeyFor(kind: WorkspaceKind): string {
@@ -11,6 +13,25 @@ function storageKeyFor(kind: WorkspaceKind): string {
 }
 
 export class LocalStorageRepository implements WorkspaceRepository {
+  loadPresets(): LookPreset[] {
+    const raw = window.localStorage.getItem(PRESETS_KEY);
+    return raw === null ? initialPresets : LookLibrarySchema.parse(JSON.parse(raw));
+  }
+
+  savePreset(draft: LookPreset): LookPreset[] {
+    const next = saveLookPreset(this.loadPresets(), draft);
+    window.localStorage.setItem(PRESETS_KEY, JSON.stringify(next));
+    return next;
+  }
+
+  subscribePresetChanges(listener: () => void): () => void {
+    const handler = (event: StorageEvent) => {
+      if (event.key === PRESETS_KEY || event.key === null) listener();
+    };
+    window.addEventListener('storage', handler);
+    return () => window.removeEventListener('storage', handler);
+  }
+
   hasPersonalWorkspace(): boolean {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem(PERSONAL_KEY) !== null;

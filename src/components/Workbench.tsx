@@ -21,6 +21,8 @@ import type { CardLook, PlacementInstruction, TaskCard, TaskStatus, WorkspaceKin
 import { workspaceRepository } from '@/storage/localRepository';
 import { AssistantModal } from './AssistantModal';
 import { CardEditorModal, type CardEditorSavePayload } from './CardEditorModal';
+import { initialPresets, PresetNameError, type LookPreset } from '@/domain/lookPresets';
+import { PresetSettings } from './PresetSettings';
 import { DeckBoard, type ExtraFieldKey } from './DeckBoard';
 import { HelpAndDataModal } from './HelpAndDataModal';
 import { Icon } from './Icons';
@@ -83,6 +85,14 @@ function loadInitialWorkspace(): {
   }
 }
 
+function readPresetLibrary() {
+  try {
+    return { items: workspaceRepository.loadPresets(), issue: '' };
+  } catch {
+    return { items: initialPresets, issue: '预设读取失败，暂时显示内置搭配' };
+  }
+}
+
 function WorkbenchInner() {
   const initial = useMemo(() => loadInitialWorkspace(), []);
 
@@ -101,6 +111,19 @@ function WorkbenchInner() {
     focusExtra: null,
   });
   const [looksCardId, setLooksCardId] = useState<string | null>(null);
+  const [library, setLibrary] = useState(readPresetLibrary);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => workspaceRepository.subscribePresetChanges(() => setLibrary(readPresetLibrary())), []);
+
+  const savePreset = (draft: LookPreset) => {
+    try {
+      setLibrary({ items: workspaceRepository.savePreset(draft), issue: '' });
+      return null;
+    } catch (error) {
+      if (error instanceof PresetNameError) return error.message;
+      return '预设保存失败，请检查本机存储后重试';
+    }
+  };
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [placementState, setPlacementState] = useState<PlacementState>({
@@ -444,6 +467,10 @@ function WorkbenchInner() {
             <span className="wordmark">DAYFOLIO</span>
           </div>
           <nav className="workspace-nav" aria-label="工作台工具">
+            <button type="button" aria-haspopup="dialog" onClick={() => {
+              closeLooks();
+              setSettingsOpen(true);
+            }}><Icon name="palette" />外观预设</button>
             <button type="button" id="assistant" onClick={() => setAssistantOpen(true)}>
               <Icon name="spark" />
               任务助手
@@ -474,6 +501,7 @@ function WorkbenchInner() {
           </div>
         </header>
 
+        {library.issue && <p role="alert">{library.issue}</p>}
         {storageIssue && <p role="alert">{storageIssue}</p>}
 
         <nav className="page-links" aria-label="任务分区">
@@ -532,6 +560,7 @@ function WorkbenchInner() {
           totalCards={activeRecords.length}
           cardsById={cardsById}
           onTapFront={(id, extra) => openEditor(id, '', extra ?? null)}
+          presets={library.items}
           looksCardId={looksCardId}
           onOpenLooks={setLooksCardId}
           onCloseLooks={closeLooks}
@@ -559,6 +588,8 @@ function WorkbenchInner() {
           onUncomplete={handleUncompleteCard}
         />
       )}
+
+      {settingsOpen && <PresetSettings presets={library.items} onSave={savePreset} onClose={() => setSettingsOpen(false)} />}
 
       {assistantOpen && (
         <AssistantModal

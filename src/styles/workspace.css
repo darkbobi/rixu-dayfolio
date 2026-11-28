@@ -340,15 +340,13 @@ main,
   box-shadow: 0 5px 14px -7px #52432d55;
 }
 
-.look-row, .look-actions {
+.look-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
 
-.look-row + .look-row { margin-top: 6px; }
-.look-actions { margin-left: auto; }
 .look-pill {
   min-height: 32px;
   padding: 4px 9px;
@@ -357,7 +355,7 @@ main,
   background: #fffdf8;
   font-size: 12px;
 }
-.look-pill[aria-pressed="true"], .look-done {
+.look-pill[aria-pressed="true"] {
   background: #5c503e;
   border-color: #5c503e;
   color: white;
@@ -382,12 +380,52 @@ main,
   outline: 2px solid #594c37;
   outline-offset: 2px;
 }
+.preset-settings { width: min(580px, calc(100% - 24px)); }
+.preset-settings fieldset { min-width: 0; }
+.preset-settings .dialog-head { position: sticky; inset-block-start: 0; z-index: 3; }
+.new-preset { justify-self: start; }
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.preset-tile {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.preset-tile:hover { background: #eee7da; }
+.preset-tile[aria-pressed="true"] { border-color: #886845; background: #f1e7d7; }
+.preset-tile[aria-pressed="true"]::after {
+  content: '✓';
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  border-radius: 50%;
+  background: #604b35;
+  color: white;
+  width: 20px;
+  line-height: 20px;
+}
+.preset-preview { width: 100%; height: auto; display: block; pointer-events: none; }
+.preset-preview .task { position: relative; inset: auto; width: 360px; height: 227px; }
+@media (max-width: 600px) {
+  .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .look-strip button:focus-visible, .pile-palette:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 @media (pointer: coarse) {
-  .look-strip button { min-height: 44px; min-width: 44px; }
+  .preset-settings .look-row button { min-height: 44px; min-width: 44px; }
 }
 
 .group.sort-ghost .pile-bar {

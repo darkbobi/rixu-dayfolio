@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { GROUPS, HOLD_MS } from '@/domain/constants';
 import type { PagePile } from '@/domain/piles';
 import type { CardLook, PlacementInstruction, TaskCard, TaskStatus } from '@/domain/schemas';
+import type { LookPreset } from '@/domain/lookPresets';
 import { LookStrip } from './LookStrip';
 import { Icon } from './Icons';
 import { TaskCardView } from './TaskCardView';
@@ -22,6 +23,7 @@ interface DeckBoardProps {
   onComplete: (id: string) => void;
   onPlace: (id: string, sourceKey: string, instruction: PlacementInstruction) => void;
   onOpenPlacement: (id: string, whole: boolean) => void;
+  presets: readonly LookPreset[];
   looksCardId: string | null;
   onOpenLooks: (id: string) => void;
   onCloseLooks: () => void;
@@ -75,6 +77,7 @@ export function DeckBoard({
   onComplete,
   onPlace,
   onOpenPlacement,
+  presets,
   looksCardId,
   onOpenLooks,
   onCloseLooks,
@@ -273,7 +276,7 @@ export function DeckBoard({
           anchor = groups.find((el) => el.getBoundingClientRect().top >= y) ?? null;
         }
         const sourceGroup = g.el.closest<HTMLElement>('.group');
-        const sourceCount = sourceGroup?.querySelectorAll('.task').length ?? 0;
+        const sourceCount = sourceGroup?.querySelectorAll('.deck > .task').length ?? 0;
         if (anchor?.dataset.pile === s.key && (g.whole || sourceCount === 1)) return;
         const colNum = Number(lane.dataset.column) === 1 ? 1 : 0;
         s.instruction = {
@@ -671,7 +674,7 @@ export function DeckBoard({
                     })}
                   </div>
                   {frontCard && looksCardId === frontCard.id && (
-                    <LookStrip key={frontCard.id} card={frontCard} onApply={onApplyLook} onClose={onCloseLooks} />
+                    <LookStrip presets={presets} key={frontCard.id} card={frontCard} onApply={onApplyLook} onClose={onCloseLooks} />
                   )}
                 </section>
               );
