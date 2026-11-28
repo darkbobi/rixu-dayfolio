@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react';
 import { useEffect, useRef } from 'react';
 import { GROUPS, HOLD_MS } from '@/domain/constants';
-import type { PagePile } from '@/domain/piles';
+import { pilesInColumn, type PagePile } from '@/domain/piles';
 import type { CardLook, PlacementInstruction, TaskCard, TaskStatus } from '@/domain/schemas';
 import type { LookPreset } from '@/domain/lookPresets';
 import { LookStrip } from './LookStrip';
@@ -28,6 +28,7 @@ interface DeckBoardProps {
   onOpenLooks: (id: string) => void;
   onCloseLooks: () => void;
   onApplyLook: (id: string, look: CardLook) => void;
+  onOpenSample?: () => void;
   onOpenNew: () => void;
 }
 
@@ -82,6 +83,7 @@ export function DeckBoard({
   onOpenLooks,
   onCloseLooks,
   onApplyLook,
+  onOpenSample,
   onOpenNew,
 }: DeckBoardProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -594,9 +596,14 @@ export function DeckBoard({
           <h2>{empty.title}</h2>
           <p>{empty.body}</p>
           {page === 'active' && (
-            <button type="button" className="outline" onClick={onOpenNew}>
-              {totalCards > 0 ? '新建卡片' : '新建第一张卡片'}
-            </button>
+            <div className="empty-actions">
+              <button type="button" className="outline" onClick={onOpenNew}>
+                {totalCards > 0 ? '新建卡片' : '新建第一张卡片'}
+              </button>
+              {totalCards === 0 && onOpenSample && (
+                <button type="button" className="sample-link" onClick={onOpenSample}>查看示例工作台</button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -606,7 +613,7 @@ export function DeckBoard({
   return (
     <div id="decks" ref={rootRef} role="region" data-page={page} aria-label={GROUPS[page].label}>
       {([0, 1] as const).map((column) => {
-        const lanePiles = piles.filter((p) => p.column === column);
+        const lanePiles = pilesInColumn(piles, column, filtering);
         return (
           <div key={column} className="pile-lane" data-column={column}>
             {lanePiles.map((pile) => {
@@ -668,6 +675,7 @@ export function DeckBoard({
                           front={behind === 0}
                           pos={idx}
                           behind={Math.min(behind, 3)}
+                          overdue={page === 'late'}
                           showGrip={!filtering}
                         />
                       );

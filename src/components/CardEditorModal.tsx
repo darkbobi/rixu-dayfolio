@@ -268,6 +268,14 @@ export function CardEditorModal({
             <p id="scheduleError" role="alert">
               {scheduleError}
             </p>
+            {card && !card.completed && (
+              <div className="schedule-postpone">
+                <PostponeControl onPostpone={(days) => {
+                  if (dialogRef.current?.querySelector('form')?.reportValidity()) saveDraft(days);
+                }} />
+                <small>顺延会立即保存本次编辑。</small>
+              </div>
+            )}
           </fieldset>
 
           <label>
@@ -488,11 +496,6 @@ export function CardEditorModal({
             <button type="submit" className="primary">
               保存卡片
             </button>
-            {card && !card.completed && (
-              <PostponeControl onPostpone={(days) => {
-                if (dialogRef.current?.querySelector('form')?.reportValidity()) saveDraft(days);
-              }} />
-            )}
           </div>
         </div>
 

@@ -221,6 +221,14 @@
   font: 500 12px / 1.3 var(--sans);
 }
 
+.overdue-mark {
+  margin-inline-start: .6em;
+  padding-inline-start: .6em;
+  border-inline-start: 1px solid currentColor;
+  font-size: .92em;
+  letter-spacing: 0;
+}
+
 .time-label {
   font: 500 clamp(11px, 2.25cqw, 13px) / 1.16 var(--heading);
   letter-spacing: 0.035em;

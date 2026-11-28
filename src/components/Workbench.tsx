@@ -578,6 +578,7 @@ function WorkbenchInner() {
           onComplete={handleCompleteCard}
           onPlace={handlePlaceCard}
           onOpenPlacement={(cardId, whole) => setPlacementState({ open: true, cardId, whole })}
+          onOpenSample={isSample ? undefined : () => switchWorkspace('sample')}
           onOpenNew={() => openEditor(null)}
         />}
 

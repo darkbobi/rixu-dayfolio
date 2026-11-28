@@ -73,7 +73,7 @@ export function PresetSettings({ presets, onSave, onDelete, onClose }: Props) {
                 </button>
               ))}
             </div></fieldset>
-            <fieldset><legend>版式</legend><div className="preset-grid">
+            <fieldset><legend>版式</legend><div className="preset-grid edition-choices">
               {CardEditionSchema.options.map((edition) => (
                 <button type="button" key={edition} className="preset-tile" aria-label={EDITIONS[edition]} aria-pressed={edition === editionOf(draft.look)}
                   onClick={() => setDraft({ ...draft, look: { ...draft.look, edition } })}>

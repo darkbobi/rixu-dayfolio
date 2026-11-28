@@ -20,6 +20,7 @@ interface TaskCardViewProps {
   pos?: number;
   behind?: number;
   showGrip?: boolean;
+  overdue?: boolean;
   preview?: boolean;
 }
 
@@ -29,6 +30,7 @@ export function TaskCardView({
   pos = 0,
   behind = 0,
   showGrip = false,
+  overdue = false,
   preview = false,
 }: TaskCardViewProps) {
   const paint = computeCardPaint(card);
@@ -102,7 +104,9 @@ export function TaskCardView({
 
         <span className="time-panel">
           <span className="art" style={artBg} />
-          <span className="time-label">{heading}</span>
+          <span className="time-label">
+            {heading}{overdue && <span className="overdue-mark">已逾期</span>}
+          </span>
           <span className={`big-time${card.deadline ? '' : ' no-deadline'}`}>{readout}</span>
           {dueTime && (
             <span className="day-scale" aria-hidden="true">
@@ -172,7 +176,7 @@ export function TaskCardView({
       data-id={card.id}
       data-edition={paint.edition}
       data-pattern={card.look.pattern}
-      aria-label={`${card.title}，${day}，${scheduleText(card)}，${front ? '查看或编辑' : '抽到前面'}`}
+      aria-label={`${card.title}，${weekdayOf(faceDate)}，${overdue ? '已逾期，' : ''}${scheduleText(card)}，${front ? '查看或编辑' : '抽到前面'}`}
       aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
       title={`${card.title} · ${front ? '轻点编辑' : '轻点抽卡'}${card.completed ? '' : ' · 长按完成'}`}
       style={cardStyle}

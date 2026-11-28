@@ -12,7 +12,7 @@ import {
   upsertCard,
   visibleCards,
 } from './cards';
-import { applyPlacement, computePagePiles } from './piles';
+import { applyPlacement, computePagePiles, pilesInColumn } from './piles';
 import { checkSchedule, classifyTask } from './schedule';
 import { migrateRawRecords } from '../storage/migrate';
 
@@ -82,6 +82,14 @@ describe('cards lifecycle', () => {
 });
 
 describe('piles placement', () => {
+  it('筛选时从左列开始交替摆放，清除筛选后使用原列', () => {
+    const piles = ['甲', '乙', '丙'].map((key, rank) => ({ key, rank, column: 1 as const, cards: [] }));
+    expect(pilesInColumn(piles, 0, true)).toEqual([piles[0], piles[2]]);
+    expect(pilesInColumn(piles, 1, true)).toEqual([piles[1]]);
+    expect(pilesInColumn(piles, 0, false)).toEqual([]);
+    expect(pilesInColumn(piles, 1, false)).toEqual(piles);
+  });
+
   it('stacks two cards into one pile and splits a card back out', () => {
     const makeId = makeIdSeq();
     const r1 = upsertCard(

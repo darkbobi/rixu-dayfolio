@@ -8,6 +8,10 @@ export interface PagePile {
   cards: TaskCard[];
 }
 
+export function pilesInColumn(piles: readonly PagePile[], column: 0 | 1, filtering: boolean): PagePile[] {
+  return piles.filter((pile, index) => (filtering ? index % 2 : pile.column) === column);
+}
+
 export function computePagePiles(records: readonly TaskCard[], page: TaskStatus, now = Date.now()): PagePile[] {
   const piles = new Map<string, { key: string; rank: number; column: 0 | 1 | undefined; cards: TaskCard[] }>();
 
