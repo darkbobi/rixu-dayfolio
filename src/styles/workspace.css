@@ -25,7 +25,6 @@ main,
 .primary,
 .danger,
 .ai-heading,
-.detail-actions,
 .send-row {
   display: flex;
   align-items: center;
@@ -390,102 +389,22 @@ body:has(.sort-ghost) .lane-tail {
   margin-top: 9px;
 }
 
-/* Footer inspector */
+/* Save status */
 .workspace-foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 18px;
+  display: flex;
+  justify-content: flex-end;
   padding-block: 6px 28px;
   border-top: 1px solid var(--line);
   margin-top: 32px;
 }
 
-#inspector {
-  min-width: 0;
-}
-
-#inspector summary {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  width: fit-content;
-  max-width: 100%;
-  min-height: 44px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  list-style: none;
-}
-
-#inspector summary::-webkit-details-marker {
-  display: none;
-}
-
-#inspector summary:before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(-45deg);
-  margin: 0 4px 0 2px;
-  flex: none;
-}
-
-#inspector[open] summary:before {
-  transform: rotate(45deg);
-}
-
-#detailTitle {
-  color: var(--muted);
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
 #saveStatus {
-  grid-column: 2;
   display: flex;
   gap: 6px;
   align-items: center;
   min-height: 44px;
   font-size: 12px;
   color: var(--muted);
-}
-
-.detail {
-  padding: 6px 0 12px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.detail-text {
-  min-width: 0;
-  flex: 1 1 280px;
-}
-
-.detail p {
-  font-size: 14px;
-  color: #575c50;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.6;
-}
-
-.detail-meta {
-  font-size: 12px;
-  color: #62665d;
-  margin: 5px 0 0;
-}
-
-.detail-actions {
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 /* Dialogs & Forms */
@@ -1055,14 +974,7 @@ legend {
     margin-top: -6px;
   }
   .workspace-foot {
-    gap: 8px;
     margin-top: 24px;
-  }
-  #inspector[open] {
-    grid-column: 1 / -1;
-  }
-  #inspector[open] + #saveStatus {
-    justify-self: end;
   }
   #taskForm {
     max-height: min(92dvh, 800px);
@@ -1098,7 +1010,7 @@ legend {
 .filter-search { min-width: 0; }
 .filter-search input { width: min(42vw, 16rem); min-width: 0; }
 .filter-bar [aria-pressed="true"] { background: var(--ink); color: white; }
-.dialog-foot-group, .detail-actions { flex-wrap: wrap; }
+.dialog-foot-group { flex-wrap: wrap; }
 
 .postpone-control, .postpone-control label {
   display: inline-flex;

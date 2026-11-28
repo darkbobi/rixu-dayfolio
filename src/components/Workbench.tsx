@@ -16,7 +16,7 @@ import {
 } from '@/domain/cards';
 import { GROUPS } from '@/domain/constants';
 import { applyPlacement, computePagePiles } from '@/domain/piles';
-import { classifyTask, contextText, dayKey, localStamp, scheduleText } from '@/domain/schedule';
+import { classifyTask, dayKey } from '@/domain/schedule';
 import type { CardLook, PlacementInstruction, TaskCard, TaskStatus, WorkspaceKind } from '@/domain/schemas';
 import { workspaceRepository } from '@/storage/localRepository';
 import { AppearanceModal } from './AppearanceModal';
@@ -24,7 +24,6 @@ import { AssistantModal } from './AssistantModal';
 import { CardEditorModal, type CardEditorSavePayload } from './CardEditorModal';
 import { DeckBoard, type ExtraFieldKey } from './DeckBoard';
 import { HelpAndDataModal } from './HelpAndDataModal';
-import { PostponeControl } from './PostponeControl';
 import { Icon } from './Icons';
 import { PlacementModal } from './PlacementModal';
 
@@ -573,57 +572,6 @@ function WorkbenchInner() {
         />}
 
         <footer className="workspace-foot">
-          {selectedCard && (
-            <details id="inspector">
-              <summary>
-                卡片详情<span id="detailTitle">{selectedCard.title}</span>
-              </summary>
-              <section id="detail" className="detail" aria-label="选中卡片详情">
-                <div className="detail-text">
-                  <p>{selectedCard.body || '暂无补充说明'}</p>
-                  <div className="detail-meta">
-                    {scheduleText(selectedCard)}
-                    {selectedCard.completed
-                      ? `　实际完成 ${localStamp(new Date(selectedCard.completed)).replace('T', ' ')}`
-                      : ''}
-                  </div>
-                  {(selectedCard.mood || selectedCard.weather || selectedCard.place) && (
-                    <div className="detail-meta">{contextText(selectedCard)}</div>
-                  )}
-                </div>
-                <div className="detail-actions">
-                  <button
-                    type="button"
-                    className="outline"
-                    onClick={() => {
-                      setLooksCardId(selectedCard.id);
-                      setLooksOpen(true);
-                    }}
-                  >
-                    <Icon name="palette" />
-                    外观
-                  </button>
-                  <button type="button" className="outline" onClick={() => openEditor(selectedCard.id)}>
-                    <Icon name="edit" />
-                    编辑卡片
-                  </button>
-                  {!selectedCard.completed && (
-                    <PostponeControl key={selectedCard.id} onPostpone={(days) => handlePostpone(selectedCard.id, days)} />
-                  )}
-                  {selectedCard.completed && (
-                    <button type="button" className="outline" onClick={() => handleUncompleteCard(selectedCard.id)}>
-                      <Icon name="undo" />
-                      撤销完成
-                    </button>
-                  )}
-                  <button type="button" className="danger" onClick={() => handleDeleteCard(selectedCard.id)}>
-                    <Icon name="trash" />
-                    删除
-                  </button>
-                </div>
-              </section>
-            </details>
-          )}
           <span id="saveStatus" role="status">
             <Icon name="drive" />
             {storageIssue || '已保存至本机'}
