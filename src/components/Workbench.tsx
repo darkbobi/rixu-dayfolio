@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { executeAssistantCommand } from '@/domain/assistant';
 import { mergeImportedCards, parseBackupJson, serializeBackup } from '@/domain/backup';
 import {
@@ -23,7 +23,7 @@ import { AssistantModal } from './AssistantModal';
 import { CardEditorModal, type CardEditorSavePayload } from './CardEditorModal';
 import { initialPresets, PresetNameError, type LookPreset } from '@/domain/lookPresets';
 import { PresetSettings } from './PresetSettings';
-import { DeckBoard, type ExtraFieldKey } from './DeckBoard';
+import { DeckBoard, type DeckMotion, type ExtraFieldKey } from './DeckBoard';
 import { HelpAndDataModal } from './HelpAndDataModal';
 import { Icon } from './Icons';
 import { PlacementModal } from './PlacementModal';
@@ -227,6 +227,28 @@ function WorkbenchInner() {
     return counts;
   }, [activeRecords, nowTick]);
 
+  const deckMotion = useRef<DeckMotion>(null);
+  const nav = useRef<HTMLElement>(null);
+  const indicator = useRef<HTMLSpanElement>(null);
+  const [completionPulse, setCompletionPulse] = useState(0);
+
+  useLayoutEffect(() => {
+    const links = nav.current;
+    const line = indicator.current;
+    const active = links?.querySelector<HTMLElement>('a[aria-current]');
+    if (!links || !line || !active) return;
+    const align = () => {
+      const rect = active.getBoundingClientRect();
+      const x = rect.left - links.getBoundingClientRect().left;
+      line.style.transform = `translate3d(${x}px, 0, 0) scaleX(${rect.width})`;
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(links);
+    links.querySelectorAll('a').forEach(link => observer.observe(link));
+    return () => observer.disconnect();
+  }, [page]);
+
   const closeLooks = useCallback(() => setLooksCardId(null), []);
   if (looksCardId && !piles.some((pile) => pile.cards.at(-1)?.id === looksCardId)) {
     setLooksCardId(null);
@@ -346,6 +368,7 @@ function WorkbenchInner() {
       try {
         const now = Date.now();
         const { records: next, card } = completeCard(records, id, now);
+        setCompletionPulse(value => value + 1);
         commitRecords(next);
         setNowTick(now);
         showToast(`「${card.title}」已移入已完成`, {
@@ -390,6 +413,7 @@ function WorkbenchInner() {
       try {
         const now = Date.now();
         const { records: next } = upsertCard(records, id, {}, { front: true, now });
+        deckMotion.current?.capture();
         commitRecords(next);
       } catch (err) {
         showToast(`未能抽卡：${err instanceof Error ? err.message : '未知错误'}`);
@@ -399,10 +423,11 @@ function WorkbenchInner() {
   );
 
   const handlePlaceCard = useCallback(
-    (cardId: string, sourceKey: string, instruction: PlacementInstruction) => {
+    (cardId: string, sourceKey: string, instruction: PlacementInstruction, ghost?: HTMLElement) => {
       try {
         const now = Date.now();
         const next = applyPlacement(records, page, cardId, sourceKey, instruction, now);
+        deckMotion.current?.capture(ghost);
         commitRecords(next);
       } catch (err) {
         showToast(`摆放未保存：${err instanceof Error ? err.message : '位置已变化'}`);
@@ -424,6 +449,9 @@ function WorkbenchInner() {
     const now = Date.now();
     const res = executeAssistantCommand(records, command, scopeDay, now);
     if (res.mutated) {
+      if (res.records.some(card => card.completed && cardsById.get(card.id)?.completed === null)) {
+        setCompletionPulse(value => value + 1);
+      }
       commitRecords(res.records);
       setNowTick(now);
     }
@@ -513,7 +541,7 @@ function WorkbenchInner() {
         {library.issue && <p role="alert">{library.issue}</p>}
         {storageIssue && <p role="alert">{storageIssue}</p>}
 
-        <nav className="page-links" aria-label="任务分区">
+        <nav ref={nav} className="page-links" aria-label="任务分区">
           {(['active', 'late', 'done'] as const).map((status) => (
             <a
               key={status}
@@ -524,9 +552,11 @@ function WorkbenchInner() {
                 switchPage(status);
               }}
             >
-              {GROUPS[status].label} <span>{statusCounts[status]}</span>
+              {GROUPS[status].label} <span key={status === 'done' ? completionPulse : 0}
+                className={status === 'done' && completionPulse ? 'completion-pulse' : undefined}>{statusCounts[status]}</span>
             </a>
           ))}
+          <span ref={indicator} className="page-indicator" aria-hidden="true" />
           <button
             type="button"
             id="showHelp"
@@ -563,6 +593,7 @@ function WorkbenchInner() {
             <button type="button" className="outline" onClick={clearFilters}>清除筛选</button>
           </div>
         ) : <DeckBoard
+          motionRef={deckMotion}
           filtering={filtering}
           page={page}
           piles={piles}

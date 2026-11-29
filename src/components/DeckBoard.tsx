@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { GROUPS, HOLD_MS } from '@/domain/constants';
 import { pilesInColumn, type PagePile } from '@/domain/piles';
 import type { CardLook, PlacementInstruction, TaskCard, TaskStatus } from '@/domain/schemas';
@@ -13,7 +13,12 @@ import { TaskCardView } from './TaskCardView';
 
 export type ExtraFieldKey = 'mood' | 'weather' | 'place';
 
+export interface DeckMotion {
+  capture: (ghost?: HTMLElement) => void;
+}
+
 interface DeckBoardProps {
+  motionRef: React.Ref<DeckMotion>;
   page: TaskStatus;
   piles: readonly PagePile[];
   filtering: boolean;
@@ -22,7 +27,7 @@ interface DeckBoardProps {
   onTapFront: (id: string, extra?: ExtraFieldKey) => void;
   onPromote: (id: string) => void;
   onComplete: (id: string) => void;
-  onPlace: (id: string, sourceKey: string, instruction: PlacementInstruction) => void;
+  onPlace: (id: string, sourceKey: string, instruction: PlacementInstruction, ghost?: HTMLElement) => void;
   onOpenPlacement: (id: string, whole: boolean) => void;
   presets: readonly LookPreset[];
   looksCardId: string | null;
@@ -88,8 +93,63 @@ export function DeckBoard({
   onApplyLook,
   onOpenSample,
   onOpenNew,
+  motionRef,
 }: DeckBoardProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const firstRects = useRef<Map<string, DOMRect> | null>(null);
+  const flights = useRef(new Set<Animation>());
+  const cards = () => rootRef.current?.querySelectorAll<HTMLElement>('.deck > .task[data-id]') ?? [];
+  useImperativeHandle(motionRef, () => ({
+    capture(ghost) {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const positions = new Map<string, DOMRect>();
+      const record = (card: HTMLElement) => {
+        if (card.dataset.id) positions.set(card.dataset.id, card.getBoundingClientRect());
+      };
+      for (const card of cards()) record(card);
+      // Start the lifted cards at the pointer release position, including whole-pile drops.
+      if (ghost?.matches('.task')) record(ghost);
+      else ghost?.querySelectorAll<HTMLElement>('.deck > .task').forEach(record);
+      firstRects.current = positions;
+      for (const flight of flights.current) flight.cancel();
+      flights.current.clear();
+    },
+  }), []);
+
+  useLayoutEffect(() => {
+    const first = firstRects.current;
+    firstRects.current = null;
+    if (!first || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const moves = Array.from(cards(), card => {
+      const before = card.dataset.id && first.get(card.dataset.id);
+      const after = card.getBoundingClientRect();
+      return { card, dx: before ? before.left - after.left : 0, dy: before ? before.top - after.top : 0 };
+    });
+    for (const { card, dx, dy } of moves) {
+      if (!dx && !dy) continue;
+      const flight = card.animate([
+        { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+        { transform: 'translate3d(0, 0, 0)' },
+      ], { duration: 260, easing: 'cubic-bezier(0.2, 0.85, 0.25, 1)' });
+      const running = flights.current;
+      running.add(flight);
+      flight.onfinish = () => running.delete(flight);
+    }
+  });
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const running = flights.current;
+    const cancel = () => {
+      for (const flight of running) flight.cancel();
+      running.clear();
+    };
+    media.addEventListener('change', cancel);
+    return () => {
+      media.removeEventListener('change', cancel);
+      cancel();
+    };
+  }, []);
   useEffect(() => {
     // 空闲时准备首屏的缩略图纹样，让打开预设的那一帧专注于排版。
     const prepare = () => {
@@ -438,12 +498,13 @@ export function DeckBoard({
       if (sort) positionSort(g, e.clientX, e.clientY);
       const instruction = sort?.instruction ?? null;
       const sourceKey = sort?.key ?? '';
-      cancelGesture();
       if (sort) {
         if (instruction && sourceKey) {
-          callbacksRef.current.onPlace(id, sourceKey, instruction);
+          callbacksRef.current.onPlace(id, sourceKey, instruction, sort.ghost);
         }
-      } else if (performance.now() - at < 270) {
+      }
+      cancelGesture();
+      if (!sort && performance.now() - at < 270) {
         if (grip) callbacksRef.current.onOpenPlacement(id, whole);
         else triggerTap(id, extra);
       }

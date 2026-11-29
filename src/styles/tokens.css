@@ -81,8 +81,8 @@ svg.ico {
   *:before,
   *:after {
     scroll-behavior: auto !important;
-    transition-duration: 0.001ms !important;
-    animation-duration: 0.001ms !important;
+    transition: none !important;
+    animation: none !important;
   }
   .holding .progress {
     animation: none;
