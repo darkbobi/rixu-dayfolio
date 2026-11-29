@@ -7,6 +7,7 @@ import type { TaskCard, WorkspaceKind } from '../domain/schemas';
  * behind this exact interface without touching UI components.
  */
 export interface WorkspaceRepository {
+  readRawEntries(): Record<string, string>;
   loadPresets(): LookPreset[];
   deletePreset(id: string): LookPreset[];
   savePreset(draft: LookPreset): LookPreset[];

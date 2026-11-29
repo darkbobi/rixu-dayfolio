@@ -13,6 +13,18 @@ function storageKeyFor(kind: WorkspaceKind): string {
 }
 
 export class LocalStorageRepository implements WorkspaceRepository {
+  readRawEntries(): Record<string, string> {
+    const storage = window.localStorage;
+    const entries: Record<string, string> = {};
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      if (!key?.startsWith('rixu.')) continue;
+      const raw = storage.getItem(key);
+      if (raw !== null) entries[key] = raw;
+    }
+    return entries;
+  }
+
   loadPresets(): LookPreset[] {
     const raw = window.localStorage.getItem(PRESETS_KEY);
     return raw === null ? initialPresets : LookLibrarySchema.parse(JSON.parse(raw));
