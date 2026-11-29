@@ -53,10 +53,10 @@ const ICON_PATHS: Record<IconName, React.ReactNode> = {
     <path d="M5 19a4 4 0 0 1 0-8 5 5 0 0 1 9.5 1.5A3.3 3.3 0 1 1 16 19ZM13 7a3.5 3.5 0 0 1 6 3m-3-7V1m5 4 1.5-1.5M21 10h2" />
   ),
   brand: (
-    <g strokeWidth="1.6">
-      <path d="M4.5 16.4a2.2 2.2 0 0 1-2-2.2V6.6a2.2 2.2 0 0 1 2.2-2.2h11.7a2.2 2.2 0 0 1 2.1 1.6" />
-      <rect x="6.3" y="8.1" width="15.2" height="11.4" rx="2.2" />
-      <circle cx="18.1" cy="11.4" r="1.05" fill="currentColor" stroke="none" />
+    <g fill="currentColor" stroke="none">
+      <path d="M2.3 4.8c3.6.4 6.8 2.2 9 5.2v10.2c-2.4-2.9-5.5-4.6-9-5.2z" />
+      <path d="M13 10.6c3.4.1 6.4-1.1 9-3.2v8.2c0 .8-.4 1.5-1.1 1.9-2.4 1.4-5 2.4-7.9 2.7z" />
+      <circle cx="17.7" cy="5.1" r="2.45" />
     </g>
   ),
   grid: (
