@@ -340,7 +340,7 @@
 }
 
 .task[data-edition="glass"] {
-  --open-surface: linear-gradient(117deg, #ffffffbd 0%, #faffff45 41%, transparent 42%),
+  --open-surface: linear-gradient(117deg, #ffffffa8 0%, #faffff20 36%, transparent 48%),
     radial-gradient(ellipse at 88% 18%, #bce9fd91, transparent 57%),
     linear-gradient(
       140deg,
@@ -359,8 +359,11 @@ body:not(.is-sorting) .deck > .task[data-edition="glass"] {
   box-shadow:
     inset 1px 1px 0 #fffffff2,
     inset -2px -2px 1px #799ea56b,
-    inset 0 0 9px 2px #f7ffff85,
+    inset 0 -4px 7px -3px #f4ffffcc,
     0 8px 16px -8px #415b6559;
+}
+.task[data-edition="glass"]::after {
+  background: linear-gradient(116deg, transparent 41%, #ffffff0d 47%, #ffffff55 60%, #ffffff08 60.5%, transparent 65%, #ffffff25 68%, transparent 69%);
 }
 .task[data-edition="glass"] .face {
   color: #243e47;
@@ -376,7 +379,7 @@ body:not(.is-sorting) .deck > .task[data-edition="glass"] {
   box-shadow: inset 0 1px #ffffffd9;
 }
 .task[data-edition="glass"]:before {
-  opacity: 0.1;
+  opacity: 0.035;
 }
 .task[data-edition="glass"].finished {
   background: linear-gradient(119deg, #ffffff24, transparent 30% 64%, #d7f7ff1f 65%, transparent 82%),
