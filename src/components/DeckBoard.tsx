@@ -18,6 +18,7 @@ export interface DeckMotion {
 }
 
 interface DeckBoardProps {
+  onRename: (key: string, name: string) => void;
   motionRef: React.Ref<DeckMotion>;
   page: TaskStatus;
   piles: readonly PagePile[];
@@ -76,6 +77,7 @@ function isExtraKey(value: string | undefined): value is ExtraFieldKey {
 }
 
 export function DeckBoard({
+  onRename,
   page,
   piles,
   filtering,
@@ -741,19 +743,28 @@ export function DeckBoard({
                   className="group"
                   data-pile={pile.key}
                   data-status={page}
-                  aria-label={`${count > 1 ? '卡摞' : '单张'}，${frontCard?.title ?? ''}`}
+                  aria-label={`${count > 1 ? '卡摞' : '单张'}，${pile.name || frontCard?.title || ''}`}
                 >
                   <div className="pile-bar">
-                    <button
-                      type="button"
-                      className="pile-grip"
-                      disabled={filtering}
-                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                      title={filtering ? "清除筛选后可整理位置" : "按住移动整摞，或使用 Alt + ↑ / ↓"}
-                    >
-                      <Icon name={count > 1 ? 'stack' : 'grid'} />
-                      {filtering ? '筛选中' : count > 1 ? `移动整摞 · ${count} 张` : '移动位置'}
-                    </button>
+                    <input
+                      key={JSON.stringify([page, pile.name])}
+                      className="pile-name"
+                      aria-label="卡摞名称"
+                      placeholder="给卡摞命名"
+                      title={pile.name || '给卡摞命名'}
+                      maxLength={40}
+                      defaultValue={pile.name ?? ''}
+                      onBlur={({ currentTarget }) => {
+                        const name = currentTarget.value.trim();
+                        currentTarget.value = name;
+                        if (name !== (pile.name ?? '')) onRename(pile.key, name);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                        if (event.key === 'Escape') event.currentTarget.value = pile.name ?? '';
+                        if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
+                      }}
+                    />
                     {frontCard && (
                       <button
                         type="button"
@@ -779,6 +790,16 @@ export function DeckBoard({
                         <Icon name="cycle" />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="pile-grip"
+                      disabled={filtering}
+                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                      title={filtering ? "清除筛选后可整理位置" : "按住移动整摞，或使用 Alt + ↑ / ↓"}
+                    >
+                      <Icon name={count > 1 ? 'stack' : 'grid'} />
+                      {filtering ? '筛选中' : count > 1 ? `移动整摞 · ${count} 张` : '移动位置'}
+                    </button>
                   </div>
                   <div className="deck" style={{ '--n': count - 1 } as CSSProperties}>
                     {pile.cards.map((task, idx) => {

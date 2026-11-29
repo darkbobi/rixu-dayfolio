@@ -15,7 +15,7 @@ import {
   visibleCards,
 } from '@/domain/cards';
 import { GROUPS } from '@/domain/constants';
-import { applyPlacement, computePagePiles } from '@/domain/piles';
+import { applyPlacement, computePagePiles, renamePile } from '@/domain/piles';
 import { classifyTask, dayKey } from '@/domain/schedule';
 import type { CardLook, PlacementInstruction, TaskCard, TaskStatus, WorkspaceKind } from '@/domain/schemas';
 import { workspaceRepository } from '@/storage/localRepository';
@@ -593,6 +593,13 @@ function WorkbenchInner() {
             <button type="button" className="outline" onClick={clearFilters}>清除筛选</button>
           </div>
         ) : <DeckBoard
+          onRename={(key, name) => {
+            try {
+              commitRecords(renamePile(records, page, key, name));
+            } catch (error) {
+              showToast(error instanceof Error ? error.message : '卡摞名称未保存');
+            }
+          }}
           motionRef={deckMotion}
           filtering={filtering}
           page={page}

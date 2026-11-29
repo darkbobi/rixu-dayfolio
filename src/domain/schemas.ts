@@ -22,6 +22,7 @@ export type CardLook = z.infer<typeof CardLookSchema>;
 export const CardLayoutSchema = z.object({
   page: TaskStatusSchema,
   pile: z.string().min(1),
+  name: z.string().trim().max(40).optional(),
   rank: z.number().int().min(0),
   column: z.union([z.literal(0), z.literal(1)]).optional(),
 });

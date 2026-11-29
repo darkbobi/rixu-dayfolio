@@ -12,7 +12,7 @@ import {
   upsertCard,
   visibleCards,
 } from './cards';
-import { applyPlacement, computePagePiles, pilesInColumn } from './piles';
+import { applyPlacement, computePagePiles, pilesInColumn, renamePile } from './piles';
 import { checkSchedule, classifyTask } from './schedule';
 import { migrateRawRecords } from '../storage/migrate';
 
@@ -82,6 +82,19 @@ describe('cards lifecycle', () => {
 });
 
 describe('piles placement', () => {
+  it('自定义摞名随备份和整摞移动保留，拆出的卡可独立命名', () => {
+    const cards = seedSampleCards(FIXED_NOW);
+    const pile = computePagePiles(cards, 'active', FIXED_NOW).find(item => item.cards.length > 1)!;
+    const first = pile.cards[0]!;
+    const named = renamePile(cards, 'active', pile.key, '  读书会  ', FIXED_NOW);
+    const restored = parseBackupJson(serializeBackup(named));
+    const moved = applyPlacement(restored, 'active', first.id, pile.key, { mode: 'place', whole: true, column: 1 }, FIXED_NOW);
+    expect(moved.find(card => card.id === first.id)?.layout).toMatchObject({ name: '读书会', column: 1 });
+    const split = applyPlacement(moved, 'active', first.id, pile.key, { mode: 'place', whole: false, column: 0 }, FIXED_NOW);
+    expect(split.find(card => card.id === first.id)?.layout?.name).toBeUndefined();
+    expect(computePagePiles(split, 'active', FIXED_NOW).find(item => item.key === pile.key)?.name).toBe('读书会');
+  });
+
   it('筛选时从左列开始交替摆放，清除筛选后使用原列', () => {
     const piles = ['甲', '乙', '丙'].map((key, rank) => ({ key, rank, column: 1 as const, cards: [] }));
     expect(pilesInColumn(piles, 0, true)).toEqual([piles[0], piles[2]]);

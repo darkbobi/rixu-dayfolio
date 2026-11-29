@@ -41,7 +41,7 @@ export function PlacementModal({ open, card, whole, piles, onClose, onPlace }: P
         const frontCard = pile.cards.at(-1);
         if (!frontCard) continue;
         options.push({
-          label: `${laneName} · 「${frontCard.title}」之前`,
+          label: `${laneName} · 「${pile.name || frontCard.title}」之前`,
           action: { mode: 'place', key: pile.key, whole, after: false },
         });
       }
@@ -121,7 +121,7 @@ export function PlacementModal({ open, card, whole, piles, onClose, onPlace }: P
                 });
               }}
             >
-              叠到「{front.title}」上
+              叠到「{pile.name || front.title}」上
             </button>
           ) : null,
         )}
