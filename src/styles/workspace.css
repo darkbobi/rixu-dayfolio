@@ -37,20 +37,13 @@ main,
 
 .brand-mark {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(145deg, #d9643d 0%, #b74725 100%);
-  border-radius: 10px;
-  box-shadow: inset 0 1px 0 rgb(255 248 235 / 35%), 0 2px 6px rgb(145 56 28 / 22%);
-  color: #fff6e5;
   width: 34px;
   height: 34px;
 }
 
 .brand-mark .ico {
-  width: 26px;
-  height: 26px;
-  stroke-width: 1.7;
+  width: 100%;
+  height: 100%;
 }
 
 .brand strong {
@@ -1048,10 +1041,6 @@ legend {
   .brand-mark {
     width: 29px;
     height: 29px;
-  }
-  .brand-mark .ico {
-    width: 22px;
-    height: 22px;
   }
   .workspace-nav {
     gap: 2px;

@@ -1,15 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-  <defs>
-    <linearGradient id="glaze" x1=".2" y1="0" x2=".8" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#d9643d"/>
-      <stop offset="1" stop-color="#b74725"/>
-    </linearGradient>
-  </defs>
-  <rect width="40" height="40" rx="10" fill="url(#glaze)"/>
-  <path d="M2 5.7A10 10 0 0 1 10 .5h20a10 10 0 0 1 8 5.2" fill="none" stroke="#fff8eb" stroke-opacity=".35"/>
-  <g transform="translate(4.5 4.5) scale(1.29)" fill="#fff6e5">
-    <path d="M2.3 4.8c3.6.4 6.8 2.2 9 5.2v10.2c-2.4-2.9-5.5-4.6-9-5.2z"/>
-    <path d="M13 10.6c3.4.1 6.4-1.1 9-3.2v8.2c0 .8-.4 1.5-1.1 1.9-2.4 1.4-5 2.4-7.9 2.7z"/>
-    <circle cx="17.7" cy="5.1" r="2.45"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect width="48" height="48" rx="11" fill="#e7c460"/>
+  <path fill="#392e1b" fill-rule="evenodd" d="m12 8 25 1-1 31-25-1zm6 6-.3 8 12 .3.3-8zm-.5 13-.2 6.5 12 .4.2-6.6z"/>
+  <path fill="#e7c460" d="M32 8h5v5l-5 1z"/>
 </svg>
