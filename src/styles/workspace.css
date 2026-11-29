@@ -336,6 +336,7 @@ main,
 }
 
 .pile-bar {
+  opacity: 1;
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -343,7 +344,9 @@ main,
 
 @media (hover: hover) and (pointer: fine) {
   .pile-bar { opacity: 0.28; transition: opacity 180ms ease; }
-  .group:is(:hover, :focus-within) > .pile-bar,
+  .group:hover > .pile-bar,
+  .pile-bar:hover,
+  .group:focus-within > .pile-bar,
   .pile-bar:has(.pile-palette[aria-expanded="true"]) { opacity: 1; }
 }
 
