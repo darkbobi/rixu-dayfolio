@@ -23,7 +23,6 @@ import { AssistantModal } from './AssistantModal';
 import { CardEditorModal, type CardEditorSavePayload } from './CardEditorModal';
 import { initialPresets, PresetNameError, type LookPreset } from '@/domain/lookPresets';
 import { PresetSettings } from './PresetSettings';
-import { paperGrain } from '@/lib/art';
 import { DeckBoard, type ExtraFieldKey } from './DeckBoard';
 import { HelpAndDataModal } from './HelpAndDataModal';
 import { Icon } from './Icons';
@@ -95,11 +94,6 @@ function readPresetLibrary() {
 }
 
 function WorkbenchInner() {
-  useEffect(() => {
-    const grain = paperGrain();
-    if (grain) document.documentElement.style.setProperty('--paper-grain', `url("${grain}")`);
-  }, []);
-
   const initial = useMemo(() => loadInitialWorkspace(), []);
 
   const [workspaceKind, setWorkspaceKind] = useState<WorkspaceKind>(initial.kind);

@@ -442,9 +442,6 @@ main,
   .preset-preview .task { transform: scale(calc(100cqw / 360px)); }
 }
 .preset-preview, .sort-ghost { --art-shadow: none; }
-.preset-preview .task::before,
-.sort-ghost.task::before,
-.sort-ghost .task::before { content: none; }
 @media (max-width: 600px) {
   .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

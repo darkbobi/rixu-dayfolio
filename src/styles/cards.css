@@ -25,7 +25,9 @@
   aspect-ratio: var(--card-ratio);
   padding: 0;
   display: block;
-  box-shadow: 0 3px 6px #292a1c1f, 0 1px 1px #fff5 inset;
+  --card-core: color-mix(in srgb, var(--finish-mid) 60%, var(--finish-deep));
+  --card-rim: inset 0 1px 0 #ffffffab, inset 1px 0 0 #ffffff38, inset 0 -1px 0 #181c2124;
+  box-shadow: var(--card-rim), 0 2px 0 var(--card-core), 0 4px 5px #292a1c26;
   isolation: isolate;
   container-type: size;
   --gutter: clamp(14px, 5.4cqw, 25px);
@@ -40,7 +42,7 @@
 }
 
 .task.front {
-  box-shadow: 0 14px 20px -14px #30281e6b, 0 3px 5px -2px #30281e28, inset 0 1px 0 #fff9;
+  box-shadow: var(--card-rim), 0 1px 0 var(--finish-light), 0 3px 0 var(--card-core), 0 4px 1px #26231e45, 0 9px 12px -7px #28251f65;
 }
 
 .deck > .task.front {
@@ -57,15 +59,6 @@
   filter: brightness(1.018);
 }
 
-.task:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.16;
-  background-image: var(--paper-grain, none);
-}
-
 .task:after {
   content: "";
   position: absolute;
@@ -73,8 +66,7 @@
   z-index: 5;
   pointer-events: none;
   border-radius: inherit;
-  background: linear-gradient(116deg, transparent 49%, #ffffff08 55%, #ffffff24 63%, #ffffff04 63.5%, transparent 76%);
-  box-shadow: inset 1px 1px 0 #ffffff91, inset -1px -1px 0 #ffffff38;
+  background: radial-gradient(ellipse 85% 38% at 36% -18%, #ffffff70, transparent);
   transition: box-shadow 0.12s;
 }
 
