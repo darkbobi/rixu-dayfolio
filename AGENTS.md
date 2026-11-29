@@ -23,4 +23,7 @@ npm run lint
 npm run typecheck
 npm run test
 npm run build
+npm run test:e2e
 ```
+
+首次运行 E2E 前执行 `npx playwright install chromium`。E2E 使用上一步生成的默认路径静态产物 `out/`。
