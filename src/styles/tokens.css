@@ -13,6 +13,7 @@
   --danger-bg: #fdf1ee;
   --latin: "Swis721 BT", "Helvetica Neue", Helvetica, Arial;
   --sans: var(--latin), "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --brand-serif: var(--font-noto-serif-sc, "Noto Serif SC"), "Songti SC", "STSong", "Noto Serif SC", serif;
   --heading: var(--latin), "Noto Sans SC Medium", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
   font-family: var(--sans);
   font-variant-numeric: lining-nums tabular-nums;

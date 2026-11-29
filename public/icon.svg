@@ -1,4 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-  <rect width="40" height="40" rx="10" fill="#df6037"/>
-  <path d="m8 15 12-6 12 6-12 6zM8 21l12 6 12-6M8 27l12 6 12-6" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="glaze" x1=".2" y1="0" x2=".8" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#d9643d"/>
+      <stop offset="1" stop-color="#b74725"/>
+    </linearGradient>
+    <g id="cards" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M4.5 16.4a2.2 2.2 0 0 1-2-2.2V6.6a2.2 2.2 0 0 1 2.2-2.2h11.7a2.2 2.2 0 0 1 2.1 1.6"/>
+      <rect x="6.3" y="8.1" width="15.2" height="11.4" rx="2.2"/>
+      <circle cx="18.1" cy="11.4" r="1.05" fill="currentColor" stroke="none"/>
+    </g>
+  </defs>
+  <rect width="40" height="40" rx="10" fill="url(#glaze)"/>
+  <path d="M2 5.7A10 10 0 0 1 10 .5h20a10 10 0 0 1 8 5.2" fill="none" stroke="#fff8eb" stroke-opacity=".35"/>
+  <use href="#cards" transform="translate(4.5 4.5) scale(1.29)" color="#fff6e5"/>
 </svg>
