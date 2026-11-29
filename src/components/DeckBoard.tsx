@@ -14,7 +14,7 @@ import { TaskCardView } from './TaskCardView';
 export type ExtraFieldKey = 'mood' | 'weather' | 'place';
 
 export interface DeckMotion {
-  capture: (ghost?: HTMLElement) => void;
+  capture: (liftedId: string, ghost?: HTMLElement) => void;
 }
 
 interface DeckBoardProps {
@@ -96,11 +96,12 @@ export function DeckBoard({
   motionRef,
 }: DeckBoardProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const firstRects = useRef<Map<string, DOMRect> | null>(null);
+  const liftedFlight = useRef<Animation | null>(null);
+  const firstRects = useRef<{ positions: Map<string, DOMRect>; liftedId: string } | null>(null);
   const flights = useRef(new Set<Animation>());
   const cards = () => rootRef.current?.querySelectorAll<HTMLElement>('.deck > .task[data-id]') ?? [];
   useImperativeHandle(motionRef, () => ({
-    capture(ghost) {
+    capture(liftedId, ghost) {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const positions = new Map<string, DOMRect>();
       const record = (card: HTMLElement) => {
@@ -110,7 +111,7 @@ export function DeckBoard({
       // Start the lifted cards at the pointer release position, including whole-pile drops.
       if (ghost?.matches('.task')) record(ghost);
       else ghost?.querySelectorAll<HTMLElement>('.deck > .task').forEach(record);
-      firstRects.current = positions;
+      firstRects.current = { positions, liftedId };
       for (const flight of flights.current) flight.cancel();
       flights.current.clear();
     },
@@ -121,11 +122,15 @@ export function DeckBoard({
     firstRects.current = null;
     if (!first || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const moves = Array.from(cards(), card => {
-      const before = card.dataset.id && first.get(card.dataset.id);
+      const before = card.dataset.id && first.positions.get(card.dataset.id);
       const after = card.getBoundingClientRect();
-      return { card, dx: before ? before.left - after.left : 0, dy: before ? before.top - after.top : 0 };
+      if (!before || (before.bottom < 0 && after.bottom < 0) ||
+          (before.top > window.innerHeight && after.top > window.innerHeight)) return null;
+      return { card, dx: before.left - after.left, dy: before.top - after.top };
     });
-    for (const { card, dx, dy } of moves) {
+    for (const move of moves) {
+      if (!move) continue;
+      const { card, dx, dy } = move;
       if (!dx && !dy) continue;
       const flight = card.animate([
         { transform: `translate3d(${dx}px, ${dy}px, 0)` },
@@ -133,6 +138,22 @@ export function DeckBoard({
       ], { duration: 260, easing: 'cubic-bezier(0.2, 0.85, 0.25, 1)' });
       const running = flights.current;
       running.add(flight);
+      if (card.dataset.id === first.liftedId) {
+        // Decks isolate their paint order. Keep the traveling card above the pile it left.
+        const deck = card.closest<HTMLElement>('.deck');
+        if (deck) {
+          rootRef.current?.querySelector('[data-lifted-deck]')?.removeAttribute('data-lifted-deck');
+          deck.dataset.liftedDeck = '';
+          liftedFlight.current = flight;
+          const lower = () => {
+            if (liftedFlight.current !== flight) return;
+            delete deck.dataset.liftedDeck;
+            liftedFlight.current = null;
+          };
+          flight.addEventListener('finish', lower, { once: true });
+          flight.addEventListener('cancel', lower, { once: true });
+        }
+      }
       flight.onfinish = () => running.delete(flight);
     }
   });

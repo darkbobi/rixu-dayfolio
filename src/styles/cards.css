@@ -7,6 +7,8 @@
   padding-top: calc(var(--n) * var(--step));
 }
 
+.deck[data-lifted-deck] { z-index: 1; }
+
 .task {
   font: inherit;
   color: var(--card-ink);
@@ -82,7 +84,6 @@
 }
 
 .progress {
-  will-change: transform;
   position: absolute;
   inset: 0;
   background: var(--card-ink);

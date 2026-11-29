@@ -413,7 +413,7 @@ function WorkbenchInner() {
       try {
         const now = Date.now();
         const { records: next } = upsertCard(records, id, {}, { front: true, now });
-        deckMotion.current?.capture();
+        deckMotion.current?.capture(id);
         commitRecords(next);
       } catch (err) {
         showToast(`未能抽卡：${err instanceof Error ? err.message : '未知错误'}`);
@@ -427,7 +427,7 @@ function WorkbenchInner() {
       try {
         const now = Date.now();
         const next = applyPlacement(records, page, cardId, sourceKey, instruction, now);
-        deckMotion.current?.capture(ghost);
+        deckMotion.current?.capture(cardId, ghost);
         commitRecords(next);
       } catch (err) {
         showToast(`摆放未保存：${err instanceof Error ? err.message : '位置已变化'}`);
