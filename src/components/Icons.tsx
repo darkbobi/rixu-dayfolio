@@ -52,7 +52,13 @@ const ICON_PATHS: Record<IconName, React.ReactNode> = {
   weather: (
     <path d="M5 19a4 4 0 0 1 0-8 5 5 0 0 1 9.5 1.5A3.3 3.3 0 1 1 16 19ZM13 7a3.5 3.5 0 0 1 6 3m-3-7V1m5 4 1.5-1.5M21 10h2" />
   ),
-  brand: <use href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/icon.svg#cards`} />,
+  brand: (
+    <g strokeWidth="1.6">
+      <path d="M4.5 16.4a2.2 2.2 0 0 1-2-2.2V6.6a2.2 2.2 0 0 1 2.2-2.2h11.7a2.2 2.2 0 0 1 2.1 1.6" />
+      <rect x="6.3" y="8.1" width="15.2" height="11.4" rx="2.2" />
+      <circle cx="18.1" cy="11.4" r="1.05" fill="currentColor" stroke="none" />
+    </g>
+  ),
   grid: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.4" />
