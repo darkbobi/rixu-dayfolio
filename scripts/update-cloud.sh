@@ -27,20 +27,20 @@ Requires=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/dayfolio-update
-TimeoutStartSec=20min
+TimeoutStartSec=3h
 UNIT
   cat >/etc/systemd/system/dayfolio-update.timer <<'UNIT'
 [Unit]
 Description=Check for Dayfolio releases
 [Timer]
 OnBootSec=1min
-OnUnitActiveSec=5min
+OnUnitInactiveSec=5min
 [Install]
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload
   systemctl enable --now dayfolio-update.timer
-  systemctl start dayfolio-update.service
+  systemctl start --no-block dayfolio-update.service
   exit
 fi
 
@@ -88,9 +88,42 @@ download_asset() {
 }
 download_asset SHA256SUMS
 grep -Eq '^[0-9a-f]{64}  dayfolio-app\.tar\.gz$' "$stage/SHA256SUMS"
-download_asset dayfolio-app.tar.gz
-(cd "$stage" && sha256sum --strict -c SHA256SUMS)
-docker load -i "$stage/dayfolio-app.tar.gz"
+# 大文件独立缓存。即使服务超时，下一次检查也可以从上次的字节继续。
+name=dayfolio-app.tar.gz
+if [[ -f $seed_file ]]; then
+  download_asset "$name"
+else
+  cache="/var/lib/dayfolio-update/$sha.part"
+  read -r url expected_size < <(python3 -c 'import json,sys; a=next(a for a in json.load(sys.stdin)["assets"] if a["name"]=="dayfolio-app.tar.gz"); print(a["url"], a["size"])' <<<"$latest")
+  [[ $expected_size =~ ^[1-9][0-9]*$ ]]
+  received=0
+  if [[ -f $cache ]]; then received=$(stat -c %s "$cache"); fi
+  if (( received > expected_size )); then rm -f "$cache"; received=0; fi
+  if (( received < expected_size )); then
+    echo "下载应用：已缓存 $received / $expected_size 字节"
+    large=(curl --fail --silent --show-error --location --connect-timeout 15 --max-time 7200
+      --speed-time 120 --speed-limit 256 --output "$cache")
+    if "${large[@]}" --continue-at - -H 'Accept: application/octet-stream' "$url?attempt=$(date +%s)"; then
+      :
+    else
+      result=$?
+      echo "下载中断，缓存 $(stat -c %s "$cache" 2>/dev/null || echo 0) 字节"
+      if [[ $result == 33 ]]; then
+        # 源站不支持范围请求时，以完整下载恢复。
+        "${large[@]}" -H 'Accept: application/octet-stream' "$url?full=$(date +%s)"
+      else
+        exit "$result"
+      fi
+    fi
+  fi
+  ln -s "$cache" "$stage/$name"
+fi
+if ! (cd "$stage" && sha256sum --strict -c SHA256SUMS); then
+  if [[ -n ${cache:-} ]]; then rm -f "$cache"; fi
+  exit 1
+fi
+docker load -i "$stage/$name"
+if [[ -n ${cache:-} ]]; then rm -f "$cache"; fi
 docker image inspect "dayfolio-app:$sha" >/dev/null
 printf '# dayfolio-managed-image\nservices:\n  app:\n    image: dayfolio-app:%s\n' "$sha" > "$stage/candidate.yaml"
 up=(up -d --no-deps --no-build --pull never app)
