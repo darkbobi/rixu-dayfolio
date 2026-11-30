@@ -1,6 +1,7 @@
 'use client';
 
 export type IconName =
+  | 'search'
   | 'help'
   | 'arrow'
   | 'mood'
@@ -30,6 +31,7 @@ export type IconName =
   | 'upload';
 
 const ICON_PATHS: Record<IconName, React.ReactNode> = {
+  search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
   help: (
     <>
       <circle cx="12" cy="12" r="9" />

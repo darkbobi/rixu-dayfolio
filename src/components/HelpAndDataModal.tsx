@@ -136,7 +136,7 @@ export function HelpAndDataModal({
             onChange={(e) => void handleFileChange(e)}
           />
           <p className="backup-hint">
-            当前阶段数据保存在本机浏览器，建议定期导出 JSON 备份；合并导入会保留现有卡片并补充新卡片。
+            登录云端账号后，个人任务卡会自动同步。也可以随时导出本机备份，或合并导入已有卡片。
           </p>
           {importError && (
             <p id="formError" role="alert">

@@ -154,7 +154,7 @@ main,
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  margin: 30px 0 12px;
+  margin: clamp(24px, 4vw, 48px) 0 20px;
 }
 
 .workspace-title,
@@ -187,56 +187,85 @@ main,
 
 #new {
   min-height: 44px;
-  padding-inline: 16px;
+  padding-inline: 18px;
+  border-radius: 999px;
 }
 
 /* Tabs */
-.page-links {
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: clamp(12px, 2.4vw, 32px);
+.workspace-frame {
+  --panel-surface: #fffefa;
+  --control-surface: #efefea;
+  padding: clamp(12px, 2.3vw, 32px);
+  border: 1px solid #d9dad2;
+  border-radius: clamp(18px, 2vw, 28px);
+  background: var(--panel-surface);
+  box-shadow: 0 2px 5px rgb(42 43 37 / 3%), 0 14px 40px -24px rgb(42 43 37 / 22%);
+}
+
+.workspace-toolbar {
   position: sticky;
   top: 0;
   z-index: 8;
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
-  margin: 0 0 8px;
-}
-
-.page-links a {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  min-height: 45px;
-  gap: 7px;
-  padding: 0 2px;
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 15px;
-  border-bottom: 2px solid transparent;
+  gap: 4px;
+  padding-block: 4px;
+  background: var(--panel-surface);
 }
 
-.page-links a[aria-current] {
-  color: var(--ink);
-  font-weight: 700;
+.status-switch {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 360px);
+  min-width: 0;
+  padding: 4px;
+  border-radius: 15px;
+  background: var(--control-surface);
 }
 
-.page-indicator {
+.status-switch::before {
+  content: "";
   position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 1px;
-  height: 2px;
-  background: var(--action);
-  transform: scaleX(0);
-  transform-origin: left;
-  pointer-events: none;
+  inset: 4px auto 4px 4px;
+  width: calc((100% - 8px) / 3);
+  z-index: -1;
+  border-radius: 11px;
+  background: white;
+  box-shadow: 0 1px 4px rgb(44 46 40 / 17%), inset 0 0 0 1px rgb(44 46 40 / 5%);
+}
+
+.status-switch[data-page="late"]::before { transform: translateX(100%); }
+.status-switch[data-page="done"]::before { transform: translateX(200%); }
+
+.status-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 0.6vw, 8px);
+  min-height: 44px;
+  padding-inline: 2px;
+  border-radius: 11px;
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.status-switch button[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+.status-switch button span {
+  padding-inline: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.status-switch button[aria-pressed="true"] span {
+  background: var(--action-tint);
+  color: var(--action-hover);
+  border-radius: 5px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .page-indicator {
-    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
+  .status-switch::before { transition: transform 200ms ease-out; }
   .completion-pulse { animation: completion-pulse 280ms ease-out; }
   .look-strip { animation: look-strip-in 180ms ease-out; }
 
@@ -254,27 +283,6 @@ main,
 @keyframes look-strip-in {
   from { opacity: 0; transform: translate3d(0, -6px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
-.page-links a:hover {
-  color: var(--ink);
-}
-
-.page-links a span {
-  font-size: 12px;
-  font-weight: 500;
-  padding: 1px 6px;
-  min-width: 21px;
-  border-radius: 5px;
-  background: #e9eae2;
-  color: #52574b;
-  text-align: center;
-  line-height: 17px;
-}
-
-.page-links a[aria-current] span {
-  background: var(--action-tint);
-  color: #873719;
 }
 
 #showHelp {
@@ -303,7 +311,7 @@ main,
   padding-inline: 10px 2px;
   margin-top: 2px;
   margin-bottom: 6px;
-  background: #eeefe7;
+  background: transparent;
   border-radius: 6px;
   color: #4f5849;
   font-size: 13px;
@@ -1089,12 +1097,6 @@ legend {
     padding: 6px 11px;
     min-height: 40px;
   }
-  .page-links {
-    gap: clamp(8px, 3vw, 15px);
-  }
-  .page-links a {
-    font-size: 14px;
-  }
   #showHelp span {
     display: none;
   }
@@ -1176,10 +1178,34 @@ legend {
   }
 }
 
-.filter-bar, .filter-search { display: flex; align-items: center; gap: .5rem; }
-.filter-bar { justify-content: space-between; margin-block: .75rem; }
-.filter-search { min-width: 0; }
-.filter-search input { width: min(42vw, 16rem); min-width: 0; }
+.filter-bar, .filter-search { display: flex; align-items: center; gap: 8px; }
+.filter-bar {
+  justify-content: flex-start;
+  margin: 10px 0 4px;
+  padding-block: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.filter-search {
+  width: min(100%, 270px);
+  min-width: 0;
+  padding-inline: 12px;
+  border-radius: 12px;
+  background: var(--control-surface);
+  color: var(--muted);
+}
+.filter-search input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.filter-search:focus-within { outline: 2px solid var(--action); outline-offset: 2px; }
+.filter-search input:focus-visible { outline: 0; }
+.filter-search button { min-height: 44px; }
+.filter-bar .outline { min-height: 44px; border-radius: 12px; }
 .filter-bar [aria-pressed="true"] { background: var(--ink); color: white; }
 #editor .dialog-foot-group { flex-wrap: nowrap; }
 #editor .dialog-foot button { white-space: nowrap; }

@@ -1,0 +1,47 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?请填写域名}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: dayfolio
+      PGDATABASE: dayfolio
+      PGPASSWORD: ${POSTGRES_PASSWORD:?请设置数据库密码}
+      INVITE_CODE: ${INVITE_CODE:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dayfolio
+      POSTGRES_DB: dayfolio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请设置数据库密码}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dayfolio -d dayfolio"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:

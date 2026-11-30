@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+server/dist/
 .pnp
 .pnp.*
 

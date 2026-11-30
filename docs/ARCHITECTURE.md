@@ -47,6 +47,8 @@ src/
 ### 向后兼容策略
 若检测到旧版 MVP 在 `rixu.workbench.v1` 中写入的数据（缺少 `createdAt / updatedAt / deletedAt / schemaVersion`），`migrate.ts` 会在读取时自动无损升级为 Schema v2，老用户数据一张不丢。
 
-### 未来接入云同步（Phase 2）路径
-1. 在 `src/storage/` 新增 `cloudRepository.ts`（对接 Supabase PostgreSQL + RLS），实现同一个 `WorkspaceRepository` 接口。
-2. 用户首次登录后，读取本机 `LocalStorageRepository` 中的个人卡片，按 `id` + `updatedAt` 合并入云端账号，界面组件零改造。
+### M1 多账号云同步
+
+个人卡片、预设库、待发送事件和最近同步游标按本机账号一起保存。首次登录时合并访客工作台，示例卡片使用独立存储键。同步协议与冲突处理位于 `src/domain/sync.ts`，浏览器通过 `src/lib/syncClient.ts` 请求同域 API。
+
+`server/` 独立构建并托管静态页面。PostgreSQL 在事务中按用户串行合并，使用服务端写入游标拉取增量，卡片本身按客户端修改时间解决冲突。行为事件为后续复盘提供历史记录。部署与备份见 [云同步部署指南](./CLOUD_SYNC.md)。

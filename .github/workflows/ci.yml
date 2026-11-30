@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -29,6 +30,14 @@ jobs:
       - name: Unit tests
         run: npm run test
 
+      - name: Verify backend
+        working-directory: server
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
       - name: Production build
         run: npm run build
 
@@ -46,3 +55,30 @@ jobs:
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 7
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: dayfolio-production-release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tested application image
+        run: |
+          docker build --build-arg RELEASE_SHA="$GITHUB_SHA" -t "dayfolio-app:$GITHUB_SHA" .
+          docker save "dayfolio-app:$GITHUB_SHA" | gzip -1 > dayfolio-app.tar.gz
+          sha256sum dayfolio-app.tar.gz > SHA256SUMS
+      - name: Publish server update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="dayfolio-$GITHUB_SHA"
+          if gh release view "$tag" --json isDraft --jq '.isDraft' | grep -qx false; then exit 0; fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "日序 ${GITHUB_SHA:0:8}" --notes "通过 CI 的正式网站版本。"
+          fi
+          gh release upload "$tag" dayfolio-app.tar.gz SHA256SUMS scripts/update-cloud.sh --clobber
+          gh release edit "$tag" --draft=false --latest

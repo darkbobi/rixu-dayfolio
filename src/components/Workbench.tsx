@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { executeAssistantCommand } from '@/domain/assistant';
 import { mergeImportedCards, parseBackupJson, serializeBackup } from '@/domain/backup';
 import {
@@ -20,6 +20,7 @@ import { classifyTask, dayKey } from '@/domain/schedule';
 import type { CardLook, PlacementInstruction, TaskCard, TaskStatus, WorkspaceKind } from '@/domain/schemas';
 import { workspaceRepository } from '@/storage/localRepository';
 import { AssistantModal } from './AssistantModal';
+import { CloudSync } from './CloudSync';
 import { CardEditorModal, type CardEditorSavePayload } from './CardEditorModal';
 import { initialPresets, PresetNameError, type LookPreset } from '@/domain/lookPresets';
 import { PresetSettings } from './PresetSettings';
@@ -95,6 +96,7 @@ function readPresetLibrary() {
 
 function WorkbenchInner() {
   const initial = useMemo(() => loadInitialWorkspace(), []);
+  const [slot] = useState(() => workspaceRepository.profile().slot);
 
   const [workspaceKind, setWorkspaceKind] = useState<WorkspaceKind>(initial.kind);
   const [hasPersonal, setHasPersonal] = useState<boolean>(initial.hasPersonal);
@@ -117,7 +119,7 @@ function WorkbenchInner() {
 
   const deletePreset = (id: string) => {
     try {
-      setLibrary({ items: workspaceRepository.deletePreset(id), issue: '' });
+      setLibrary({ items: workspaceRepository.deletePreset(id,slot), issue: '' });
       return null;
     } catch {
       return '预设删除失败，请检查本机存储后重试';
@@ -126,7 +128,7 @@ function WorkbenchInner() {
 
   const savePreset = (draft: LookPreset) => {
     try {
-      setLibrary({ items: workspaceRepository.savePreset(draft), issue: '' });
+      setLibrary({ items: workspaceRepository.savePreset(draft,slot), issue: '' });
       return null;
     } catch (error) {
       if (error instanceof PresetNameError) return error.message;
@@ -167,14 +169,15 @@ function WorkbenchInner() {
     (next: TaskCard[], kind: WorkspaceKind = workspaceKind) => {
       setRecords(next);
       try {
-        workspaceRepository.save(kind, next);
+        workspaceRepository.save(kind, next, records, slot);
+        if (kind === 'personal') setRecords(workspaceRepository.load(kind) ?? next);
         setStorageIssue('');
         if (kind === 'personal') setHasPersonal(true);
       } catch {
         setStorageIssue('本机存储空间不足或被禁用，改动未持久保存');
       }
     },
-    [workspaceKind],
+    [workspaceKind, records, slot],
   );
 
   // Sync URL hash <-> tab
@@ -193,7 +196,13 @@ function WorkbenchInner() {
   // Cross-tab storage sync
   useEffect(() => {
     return workspaceRepository.subscribeExternalChange((changedKind) => {
-      setHasPersonal(workspaceRepository.hasPersonalWorkspace());
+      const available = workspaceRepository.hasPersonalWorkspace();
+      setHasPersonal(available);
+      if (!hasPersonal && available && changedKind === 'personal' && workspaceKind === 'sample') {
+        setWorkspaceKind('personal');
+        setRecords(workspaceRepository.load('personal') ?? []);
+        return;
+      }
       if (changedKind !== workspaceKind) return;
       try {
         const reloaded = workspaceRepository.load(changedKind);
@@ -205,7 +214,7 @@ function WorkbenchInner() {
         setStorageIssue('其他标签页写入了异常数据');
       }
     });
-  }, [workspaceKind]);
+  }, [workspaceKind, hasPersonal]);
 
   const activeRecords = useMemo(() => visibleCards(records), [records]);
   const cardsById = useMemo(() => new Map(activeRecords.map((c) => [c.id, c])), [activeRecords]);
@@ -228,26 +237,7 @@ function WorkbenchInner() {
   }, [activeRecords, nowTick]);
 
   const deckMotion = useRef<DeckMotion>(null);
-  const nav = useRef<HTMLElement>(null);
-  const indicator = useRef<HTMLSpanElement>(null);
   const [completionPulse, setCompletionPulse] = useState(0);
-
-  useLayoutEffect(() => {
-    const links = nav.current;
-    const line = indicator.current;
-    const active = links?.querySelector<HTMLElement>('a[aria-current]');
-    if (!links || !line || !active) return;
-    const align = () => {
-      const rect = active.getBoundingClientRect();
-      const x = rect.left - links.getBoundingClientRect().left;
-      line.style.transform = `translate3d(${x}px, 0, 0) scaleX(${rect.width})`;
-    };
-    align();
-    const observer = new ResizeObserver(align);
-    observer.observe(links);
-    links.querySelectorAll('a').forEach(link => observer.observe(link));
-    return () => observer.disconnect();
-  }, [page]);
 
   const closeLooks = useCallback(() => setLooksCardId(null), []);
   if (looksCardId && !piles.some((pile) => pile.cards.at(-1)?.id === looksCardId)) {
@@ -504,6 +494,7 @@ function WorkbenchInner() {
             <span className="wordmark">DAYFOLIO</span>
           </div>
           <nav className="workspace-nav" aria-label="工作台工具">
+            <CloudSync />
             <button type="button" aria-haspopup="dialog" onClick={() => {
               closeLooks();
               setSettingsOpen(true);
@@ -541,84 +532,81 @@ function WorkbenchInner() {
         {library.issue && <p role="alert">{library.issue}</p>}
         {storageIssue && <p role="alert">{storageIssue}</p>}
 
-        <nav ref={nav} className="page-links" aria-label="任务分区">
-          {(['active', 'late', 'done'] as const).map((status) => (
-            <a
-              key={status}
-              href={`#${status}`}
-              aria-current={page === status ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                switchPage(status);
-              }}
+        <section className="workspace-frame" aria-labelledby="workspaceTitle">
+          <div className="workspace-toolbar">
+            <div className="status-switch" data-page={page} role="group" aria-label="任务分区">
+              {(['active', 'late', 'done'] as const).map((status) => (
+                <button key={status} type="button" aria-pressed={page === status} onClick={() => switchPage(status)}>
+                  {GROUPS[status].label}
+                  <span key={status === 'done' ? completionPulse : 0}
+                    className={status === 'done' && completionPulse ? 'completion-pulse' : undefined}>{statusCounts[status]}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              id="showHelp"
+              aria-label="操作说明与数据管理"
+              title="操作说明与数据管理"
+              onClick={() => setHelpOpen(true)}
             >
-              {GROUPS[status].label} <span key={status === 'done' ? completionPulse : 0}
-                className={status === 'done' && completionPulse ? 'completion-pulse' : undefined}>{statusCounts[status]}</span>
-            </a>
-          ))}
-          <span ref={indicator} className="page-indicator" aria-hidden="true" />
-          <button
-            type="button"
-            id="showHelp"
-            aria-label="操作说明与数据管理"
-            title="操作说明与数据管理"
-            onClick={() => setHelpOpen(true)}
-          >
-            <Icon name="help" />
-            <span>操作说明</span>
-          </button>
-        </nav>
-
-        <div className="filter-bar">
-          <div className="filter-search">
-            <input aria-label="搜索卡片" placeholder="搜索卡片" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-            {keyword && <button type="button" aria-label="清空搜索" onClick={() => setKeyword('')}>清空</button>}
-          </div>
-          <button type="button" className="outline" aria-pressed={todayOnly} onClick={() => setTodayOnly(!todayOnly)}>只看今天</button>
-        </div>
-
-        {showFirstHint && !filtering && (
-          <aside id="firstHint" aria-label="首次使用提示">
-            <Icon name="hand" />
-            <span>试试拖动卡片叠放，长按卡面即可完成。</span>
-            <button type="button" className="icon" id="dismissHint" aria-label="收起操作提示" onClick={dismissHint}>
-              <Icon name="close" />
+              <Icon name="help" />
+              <span>操作说明</span>
             </button>
-          </aside>
-        )}
-
-        {filtering && !piles.length ? (
-          <div className="workspace-empty">
-            <h2>这一栏暂无匹配的卡片</h2>
-            <button type="button" className="outline" onClick={clearFilters}>清除筛选</button>
           </div>
-        ) : <DeckBoard
-          onRename={(key, name) => {
-            try {
-              commitRecords(renamePile(records, page, key, name));
-            } catch (error) {
-              showToast(error instanceof Error ? error.message : '卡摞名称未保存');
-            }
-          }}
-          motionRef={deckMotion}
-          filtering={filtering}
-          page={page}
-          piles={piles}
-          totalCards={activeRecords.length}
-          cardsById={cardsById}
-          onTapFront={(id, extra) => openEditor(id, '', extra ?? null)}
-          presets={library.items}
-          looksCardId={looksCardId}
-          onOpenLooks={setLooksCardId}
-          onCloseLooks={closeLooks}
-          onApplyLook={handleApplyLook}
-          onPromote={handlePromoteCard}
-          onComplete={handleCompleteCard}
-          onPlace={handlePlaceCard}
-          onOpenPlacement={(cardId, whole) => setPlacementState({ open: true, cardId, whole })}
-          onOpenSample={isSample ? undefined : () => switchWorkspace('sample')}
-          onOpenNew={() => openEditor(null)}
-        />}
+
+          <div className="filter-bar">
+            <div className="filter-search">
+              <Icon name="search" />
+              <input aria-label="搜索卡片" placeholder="搜索卡片" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+              {keyword && <button type="button" aria-label="清空搜索" onClick={() => setKeyword('')}>清空</button>}
+            </div>
+            <button type="button" className="outline" aria-pressed={todayOnly} onClick={() => setTodayOnly(!todayOnly)}><Icon name="calendar" />只看今天</button>
+          </div>
+
+          {showFirstHint && !filtering && (
+            <aside id="firstHint" aria-label="首次使用提示">
+              <Icon name="hand" />
+              <span>试试拖动卡片叠放，长按卡面即可完成。</span>
+              <button type="button" className="icon" id="dismissHint" aria-label="收起操作提示" onClick={dismissHint}>
+                <Icon name="close" />
+              </button>
+            </aside>
+          )}
+
+          {filtering && !piles.length ? (
+            <div className="workspace-empty">
+              <h2>这一栏暂无匹配的卡片</h2>
+              <button type="button" className="outline" onClick={clearFilters}>清除筛选</button>
+            </div>
+          ) : <DeckBoard
+            onRename={(key, name) => {
+              try {
+                commitRecords(renamePile(records, page, key, name));
+              } catch (error) {
+                showToast(error instanceof Error ? error.message : '卡摞名称未保存');
+              }
+            }}
+            motionRef={deckMotion}
+            filtering={filtering}
+            page={page}
+            piles={piles}
+            totalCards={activeRecords.length}
+            cardsById={cardsById}
+            onTapFront={(id, extra) => openEditor(id, '', extra ?? null)}
+            presets={library.items}
+            looksCardId={looksCardId}
+            onOpenLooks={setLooksCardId}
+            onCloseLooks={closeLooks}
+            onApplyLook={handleApplyLook}
+            onPromote={handlePromoteCard}
+            onComplete={handleCompleteCard}
+            onPlace={handlePlaceCard}
+            onOpenPlacement={(cardId, whole) => setPlacementState({ open: true, cardId, whole })}
+            onOpenSample={isSample ? undefined : () => switchWorkspace('sample')}
+            onOpenNew={() => openEditor(null)}
+          />}
+        </section>
 
       </main>
 
