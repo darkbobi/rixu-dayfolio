@@ -6,7 +6,7 @@ if [[ $(id -u) != 0 ]]; then echo '请使用 sudo 运行。' >&2; exit 1; fi
 if [[ ${1:-} == --install ]]; then
   installer=$(realpath "$0")
   cd "${2:?请提供现有部署目录}"
-  test -f compose.yaml && test -f .env || { echo '找不到现有部署配置'; exit 1; }
+  test -f compose.yaml && test -f .env || { echo '部署目录需要包含 compose.yaml 和 .env。' >&2; exit 1; }
   docker compose -p rixu-dayfolio ps --status running --services | grep -qx postgres
   install -d -m 0700 /var/lib/dayfolio-update
   pwd -P > /var/lib/dayfolio-update/directory

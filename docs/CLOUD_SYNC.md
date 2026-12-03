@@ -29,9 +29,14 @@ openssl rand -hex 32
 nano .env
 ```
 
-将域名填入 `DOMAIN`，把生成的随机值填入 `POSTGRES_PASSWORD`。设置 `INVITE_CODE` 后，注册时需要填写邀请码。留空即开放注册。公网 HTTPS 使用 `COOKIE_SECURE=true`。数据库密码在首次初始化数据卷时生效。
+将域名填入 `DOMAIN`，把生成的随机值填入 `POSTGRES_PASSWORD`。这两项必填。设置 `INVITE_CODE` 后，注册时需要填写邀请码，留空即开放注册。公网 HTTPS 使用 `COOKIE_SECURE=true`。数据库密码在首次初始化数据卷时生效。
+
+默认可将 `LLM_API_KEY` 留空，助手使用本地指令，日周复盘使用统计摘要。需要云端模型提案时再填写密钥、模型名和服务地址。`REVIEW_SCHEDULER_ENABLED=true` 允许服务端定时检查用户开启的复盘计划。Webhook 地址在登录后的任务助手中配置。
+
+以下命令均在包含 `compose.yaml`、`Caddyfile` 和 `.env` 的仓库根目录执行。默认项目名为 `rixu-dayfolio`。从旧版源码升级时，若原部署曾指定其他项目名，请沿用原名，以继续挂载同一组命名卷。
 
 ```sh
+sudo docker compose config --quiet
 sudo docker compose up -d --build
 sudo docker compose ps
 sudo docker compose logs --tail=60 app caddy
@@ -63,12 +68,20 @@ sudo sh -c 'docker compose exec -T postgres pg_restore --list < /var/backups/day
 
 ## 正式版本自动更新
 
-现有离线安装使用此方式更新应用。维护者在 GitHub Actions 的 CI 页面选择 main 并手动运行工作流，即发布一次正式版本。普通提交只测试，GitHub Pages 的演示站独立构建。正式镜像面向 amd64，测试通过后发布到 GitHub Releases。
+使用正式镜像的 amd64 服务器可启用自动更新。维护者在 GitHub Actions 的 CI 页面选择 main 并手动运行工作流，测试通过后将镜像发布到 GitHub Releases。GitHub Pages 的演示站独立构建。
 
-在已部署的 Ubuntu 服务器执行一次以下命令。安装器记录现有部署目录，启动系统定时器，每五分钟检查正式版本。请确保服务器可访问 GitHub API 和 Release 附件。数据库和 Caddy 继续使用现有配置。
+确认已有正式 Release，且服务器可访问 GitHub API 和 Release 附件。在运行中的 `rixu-dayfolio` 项目根目录执行以下命令。安装器读取这里的 `compose.yaml` 与 `.env`，记录目录后启动系统定时器，每五分钟检查一次正式版本。更新器通过 `compose.override.yaml` 切换应用镜像。
 
 ```bash
-curl -fL --retry 2 https://github.com/darkbobi/rixu-dayfolio/releases/latest/download/update-cloud.sh -o /tmp/dayfolio-update.sh && sudo bash /tmp/dayfolio-update.sh --install "$HOME/deploy-darkbobi"
+cd /opt/rixu-dayfolio
+sudo bash scripts/update-cloud.sh --install "$PWD"
+```
+
+已有的离线安装若只有 `compose.yaml`、`.env` 和运行数据，也可以从正式 Release 取得相同安装器。在该部署目录执行：
+
+```sh
+curl -fL --retry 2 https://github.com/darkbobi/rixu-dayfolio/releases/latest/download/update-cloud.sh -o /tmp/dayfolio-update.sh
+sudo bash /tmp/dayfolio-update.sh --install "$PWD"
 ```
 
 可用 `sudo journalctl -u dayfolio-update -n 30 --no-pager` 查看更新日志，通过网站的 `/version.json` 查看运行版本。新容器启动后会校验版本号及数据库连接，检查失败则恢复前一版应用。需要停用时执行 `sudo systemctl disable --now dayfolio-update.timer`。

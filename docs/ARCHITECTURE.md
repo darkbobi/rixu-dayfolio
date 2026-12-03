@@ -1,54 +1,28 @@
-# 日序 · DAYFOLIO — 架构设计文档
+# 日序的架构与数据流
 
-## 1. 技术选型与护栏
-- **框架**：Next.js（App Router）+ React + TypeScript（`strict: true`、`noUncheckedIndexedAccess: true`）
-- **运行时数据校验**：Zod（所有本机存储读写、JSON 导入备份、第三方天气 API 响应统一过 Schema 校验）
-- **视觉与样式**：保留定制的实体卡片视觉系统，拆分清理为模块化 CSS（`tokens.css`、`cards.css`、`editions.css`、`workspace.css`），消除原 MVP 的历史冗余覆盖规则
-- **测试体系**：Vitest（领域逻辑、排版引擎、备份恢复、旧数据迁移、任务助手单元测试）+ ESLint + TypeScript 静态检查 + 生产构建验证
-- **CI/CD**：GitHub Actions（Push / PR 自动执行 `lint` → `typecheck` → `test` → `build`）
+## 从一张卡开始
 
-## 2. 目录分层规范
-```text
-src/
-├── app/                # Next.js App Router 页面、全局布局、PWA manifest
-├── domain/             # 纯 TypeScript 业务逻辑（零 DOM / 零浏览器 API 依赖，100% 可单测）
-│   ├── constants.ts    # 主题、纹样、版式、分栏等常量定义
-│   ├── schemas.ts      # Zod Schema 与核心类型（Single Source of Truth）
-│   ├── schedule.ts     # 起止时间校验、状态分类（待办/已逾期/已完成）、格式化
-│   ├── piles.ts        # 双列卡摞计算、拖拽叠放/插列/整摞移动纯函数
-│   ├── cards.ts        # 卡片增删改、完成/撤销完成、软删除/恢复、示例数据生成
-│   ├── assistant.ts    # 任务助手指令解析与执行纯函数
-│   └── backup.ts       # JSON 备份导出、Zod 校验与安全合并/导入
-├── storage/            # 存储适配层（隔离界面与底层持久化）
-│   ├── repository.ts   # WorkspaceRepository 统一接口契约
-│   ├── migrate.ts      # 旧版 MVP (v1) localStorage 数据无损自动迁移至 v2
-│   └── localRepository.ts  # V1.0 浏览器本机存储实现（含跨标签页监听）
-├── lib/                # 浏览器端能力模块
-│   ├── art.ts          # Canvas 3D 浮雕光照、压印与墨金/玻璃装饰纹样引擎（带缓存）
-│   └── weather.ts      # Open-Meteo 地理编码与今日天气查询（带 Abort/超时/Zod 校验）
-├── components/         # React 视图组件（薄 UI 层，不直接触碰 localStorage）
-└── styles/             # 模块化样式（tokens / cards / editions / workspace）
-```
+Next.js App Router 将站点静态导出到 `out/`。浏览器中的 `Workbench` 管理卡片和工作台状态，`AppShell` 提供顶栏、桌面侧栏和窄屏抽屉。示例与个人工作台使用独立的本机存储。静态站可以单独部署；自托管时由 Hono 同时提供页面与同域 API。
 
-## 3. 云同步就绪的数据模型（Schema v2）
-每张卡片采用标准字段 + 云同步元数据：
-- `id: string`（UUID，支持离线生成且全局唯一）
-- `serial: number`（票根等版式展示序号）
-- `title / start / deadline / body / mood / weather / weatherDay / place`
-- `look: { theme, pattern, edition? }`
-- `layout?: { page, pile, rank, column }`
-- `completed: string | null`（ISO 时间戳）
-- **云同步预留字段**：
-  - `createdAt: string`（ISO）
-  - `updatedAt: string`（ISO，冲突解决依据）
-  - `deletedAt: string | null`（软删除墓碑，保障多端同步删除语义与撤销删除）
-  - `schemaVersion: 2`
+1. **交互** · `src/components/` 接收长按、拖动、键盘或表单输入，调用领域函数计算新的卡片状态。卡面由 `TaskCardView` 渲染，样式在 `src/styles/`；纹样取自 `public/plates/`，由 `src/lib/art.ts` 选取。
+2. **规则** · `src/domain/` 只包含 TypeScript。`schedule.ts` 处理日期归类，`piles.ts` 计算双列与叠放，`cards.ts` 处理增删改、完成与撤销，`backup.ts` 处理备份。输入结构由 Zod Schema 描述。
+3. **落盘** · 组件通过 `src/storage/` 的 Repository 接口保存结果。`localRepository.ts` 管理本机工作台、预设和同步元数据，并通知其他标签页。`migrate.ts` 校验旧记录，补齐 Schema v2 字段。
+4. **离线重开** · 构建后的 `scripts/prepare-offline.mjs` 枚举静态资源并生成带版本的 Service Worker。生产站点首次联网缓存完成后，离线导航可使用同一版本的 HTML、字体、脚本和卡面纹样。
 
-### 向后兼容策略
-若检测到旧版 MVP 在 `rixu.workbench.v1` 中写入的数据（缺少 `createdAt / updatedAt / deletedAt / schemaVersion`），`migrate.ts` 会在读取时自动无损升级为 Schema v2，老用户数据一张不丢。
+## 个人工作台如何同步
 
-### M1 多账号云同步
+卡片保留 `id`、`serial`、外观 `look` 和可选的卡摞位置 `layout`。同步依赖 `createdAt`、`updatedAt`、`deletedAt` 和 `schemaVersion`。删除留下墓碑，便于其他设备收到删除状态。
 
-个人卡片、预设库、待发送事件和最近同步游标按本机账号一起保存。首次登录时合并访客工作台，示例卡片使用独立存储键。同步协议与冲突处理位于 `src/domain/sync.ts`，浏览器通过 `src/lib/syncClient.ts` 请求同域 API。
+`CloudSync` 从 Repository 取出变更，经 `src/lib/syncClient.ts` 发往 `POST /api/sync`。服务端在 PostgreSQL 事务中按用户合并，以服务端游标返回增量。卡片按各自的修改时间解决冲突，预设库按整库修改时间取新。浏览器确认响应后保存游标和待发送事件。重新联网或回到前台会触发同步。首次登录时合并访客的个人卡片，示例卡留在本机。
 
-`server/` 独立构建并托管静态页面。PostgreSQL 在事务中按用户串行合并，使用服务端写入游标拉取增量，卡片本身按客户端修改时间解决冲突。行为事件为后续复盘提供历史记录。部署与备份见 [云同步部署指南](./CLOUD_SYNC.md)。
+## 助手、复盘与收件箱
+
+- 本地指令由 `src/domain/assistant.ts` 解析。配置模型后的云端对话经 `server/src/agent.ts` 生成结构化提案，用户在助手弹窗中选择并确认应用。`src/domain/agent/` 定义提案结构、执行规则以及复盘和收件箱的数据格式。
+- `server/src/reviews.ts` 使用个人卡片和行为事件生成日、周复盘。定时任务按用户时区检查计划；已开启推送的自动复盘交给 `notify.ts` 发送。生成规则由 `server/src/rules.ts` 按账号保存。
+- 快捷收件箱走独立的写入入口。持有专用 Bearer 令牌的调用者可向 `POST /api/inbox` 提交 `{"text":"整理读书会提纲"}`。服务端在事务中保存新卡和对应事件，供设备后续同步。
+
+## 构建与验证
+
+CI 在 Node.js 22 上运行前端 ESLint、TypeScript、Vitest、静态构建与 Playwright 桌面和移动端测试，也独立验证后端类型、单测和构建。Pages 工作流使用仓库子路径导出静态演示站。自托管镜像包含默认根路径的静态产物和服务端程序。
+
+[贡献与验证命令](../CONTRIBUTING.md) · [部署与备份](CLOUD_SYNC.md) · [产品范围](PRD.md)
