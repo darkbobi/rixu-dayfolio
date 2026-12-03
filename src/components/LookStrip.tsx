@@ -3,7 +3,30 @@
 import { useEffect, useRef } from 'react';
 import { sameLook, type LookPreset } from '@/domain/lookPresets';
 import type { CardLook, TaskCard } from '@/domain/schemas';
+import { plateUrl } from '@/lib/art';
 import { TaskCardView } from './TaskCardView';
+
+export function usePreloadLooks(presets: readonly LookPreset[], finished: boolean) {
+  useEffect(() => {
+    // 空闲时准备首屏的缩略图纹样，让打开预设的那一帧专注于排版。
+    const prepare = () => {
+      const urls = new Set(presets.slice(0, 6).map(({ look }) => plateUrl(look, finished)));
+      for (const url of urls) {
+        const image = new Image();
+        image.decoding = 'async';
+        image.fetchPriority = 'low';
+        image.src = url;
+        void image.decode().catch(() => {});
+      }
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const idle = window.requestIdleCallback(prepare);
+      return () => window.cancelIdleCallback(idle);
+    }
+    const timer = setTimeout(prepare, 200);
+    return () => clearTimeout(timer);
+  }, [finished, presets]);
+}
 
 interface LookStripProps {
   presets: readonly LookPreset[];

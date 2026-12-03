@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
@@ -17,7 +17,11 @@ import {
   ErrorSchema,
   HealthSchema,
 } from '../../src/domain/sync';
-import { ddl, synchronize } from './database';
+import { inboxRoutes } from './inbox';
+import { reviewRoutes, startReviewScheduler, type ReviewDependencies } from './reviews';
+import { loadRules, ruleRoutes } from './rules';
+import { AgentConfig, agentRoutes } from './agent';
+import { agentQuota, ddl, synchronize } from './database';
 import { digest, hashPassword, verifyPassword } from './auth';
 
 const env = z
@@ -29,6 +33,7 @@ const env = z
     CORS_ORIGIN: z.string().url().optional(),
     INVITE_CODE: z.string().optional(),
     COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+    REVIEW_SCHEDULER_ENABLED: z.enum(['true','false']).default('true'),
     NODE_ENV: z.string().optional(),
   })
   .parse(process.env);
@@ -61,7 +66,7 @@ if (env.CORS_ORIGIN)
   );
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store');
-  if (c.req.method === 'POST' && c.req.header('content-type')?.split(';')[0] !== 'application/json')
+  if (['POST', 'PUT'].includes(c.req.method) && c.req.header('content-type')?.split(';')[0] !== 'application/json')
     throw new HTTPException(415, { message: '请使用 JSON 格式。' });
   await next();
 });
@@ -164,7 +169,38 @@ app.post('/api/sync', async (c) => {
     db.release();
   }
 });
+const sessionUserId = async (c: Context) => (await current(getCookie(c, cookie)))?.id ?? null;
+const reviewDeps: ReviewDependencies = {
+  db: pool, userId: sessionUserId, config: AgentConfig.parse(process.env),
+  async transaction(work) {
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN');
+      const result = await work(db);
+      await db.query('COMMIT');
+      return result;
+    } catch (error) {
+      await db.query('ROLLBACK');
+      throw error;
+    } finally {
+      db.release();
+    }
+  },
+};
+app.route('/api/rules', ruleRoutes(reviewDeps));
+app.route('/api/inbox', inboxRoutes(reviewDeps));
+app.route('/api/reviews', reviewRoutes(reviewDeps));
+app.route('/api/agent', agentRoutes(reviewDeps.config, {
+  userId: sessionUserId,
+  enabledRules: user => loadRules(pool, user, true),
+  quota: (user, reserve, limit) => agentQuota(pool, user, reserve, limit),
+}));
 app.all('/api/*', (c) => c.json(ErrorSchema.parse({ error: '接口不存在。' }), 404));
 app.use('*', serveStatic({ root: env.STATIC_DIR }));
 await pool.query(ddl);
-serve({ fetch: app.fetch, port: env.PORT });
+const server = serve({ fetch: app.fetch, port: env.PORT });
+const stopSchedule = env.REVIEW_SCHEDULER_ENABLED === 'true' ? startReviewScheduler(reviewDeps) : undefined;
+process.once('SIGTERM', () => {
+  const pending = stopSchedule?.();
+  server.close(() => { void Promise.resolve(pending).then(() => pool.end()); });
+});

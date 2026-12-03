@@ -9,15 +9,15 @@ import {
   type SyncRequest,
 } from '../domain/sync';
 
-async function call<T>(path: string, schema: z.ZodType<T>, body?: unknown, account?: string): Promise<T> {
+export async function call<T>(path: string, schema: z.ZodType<T>, body?: unknown, account?: string, signal?: AbortSignal, timeout = 15000, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 15000);
+  const timer = setTimeout(() => abort.abort(), timeout);
   try {
     const response = await fetch((process.env.NEXT_PUBLIC_SYNC_ORIGIN ?? '') + '/api/' + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       credentials: 'include',
       cache: 'no-store',
-      signal: abort.signal,
+      signal: signal ? AbortSignal.any([signal, abort.signal]) : abort.signal,
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(account ? { 'X-Dayfolio-Account': account } : {}),

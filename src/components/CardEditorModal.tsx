@@ -6,6 +6,7 @@ import { checkSchedule } from '@/domain/schedule';
 import type { TaskCard, WorkspaceKind } from '@/domain/schemas';
 import { fetchTodayWeather, searchCities, type CityOption } from '@/lib/weather';
 import { PostponeControl } from './PostponeControl';
+import { useModalFocus } from './useModalFocus';
 import { Icon } from './Icons';
 
 export interface CardEditorSavePayload {
@@ -44,7 +45,7 @@ export function CardEditorModal({
   onDelete,
   onUncomplete,
 }: CardEditorModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useModalFocus(open);
   const bodyRef = useRef<HTMLDivElement>(null);
   const weatherAbortRef = useRef<AbortController | null>(null);
 
@@ -80,14 +81,7 @@ export function CardEditorModal({
   };
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open) {
-      if (!dialog.open) dialog.showModal();
-      if (bodyRef.current) bodyRef.current.scrollTop = 0;
-    } else if (dialog.open) {
-      dialog.close();
-    }
+    if (open && bodyRef.current) bodyRef.current.scrollTop = 0;
     return () => {
       weatherAbortRef.current?.abort();
     };

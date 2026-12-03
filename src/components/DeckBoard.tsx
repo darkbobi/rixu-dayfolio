@@ -1,21 +1,22 @@
 'use client';
 
+import { flushSync } from 'react-dom';
+import { readSortGeometry, sortTarget, type SortGeometry, type SortTarget } from './deckSortGeometry';
 import type { CSSProperties } from 'react';
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { GROUPS, HOLD_MS } from '@/domain/constants';
 import { pilesInColumn, type PagePile } from '@/domain/piles';
 import type { CardLook, PlacementInstruction, TaskCard, TaskStatus } from '@/domain/schemas';
 import type { LookPreset } from '@/domain/lookPresets';
-import { LookStrip } from './LookStrip';
-import { plateUrl } from '@/lib/art';
+import { cardPose, reduceMotionQuery, useDeckFlip, type DeckMotion } from './useDeckFlip';
+import { useCardTilt } from './useCardTilt';
+import { LookStrip, usePreloadLooks } from './LookStrip';
 import { Icon } from './Icons';
 import { TaskCardView } from './TaskCardView';
 
 export type ExtraFieldKey = 'mood' | 'weather' | 'place';
 
-export interface DeckMotion {
-  capture: (liftedId: string, ghost?: HTMLElement) => void;
-}
+export type { DeckMotion } from './useDeckFlip';
 
 interface DeckBoardProps {
   onRename: (key: string, name: string) => void;
@@ -44,7 +45,14 @@ interface SortState {
   lifted: HTMLElement;
   ghost: HTMLElement;
   marker: HTMLDivElement;
-  instruction: PlacementInstruction | null;
+  geometry: SortGeometry;
+  scrollTop: number;
+  target: SortTarget | null;
+  targetDirty: boolean;
+  lastY: number;
+  lastX: number;
+  lastFrame: number;
+  angle: number;
 }
 
 interface GestureState {
@@ -76,6 +84,20 @@ function isExtraKey(value: string | undefined): value is ExtraFieldKey {
   return value === 'mood' || value === 'weather' || value === 'place';
 }
 
+function fixedCopy(source: HTMLElement, box: DOMRect, className: string) {
+  const copy = source.cloneNode(true) as HTMLElement;
+  copy.classList.add(className);
+  copy.classList.remove('holding');
+  copy.removeAttribute('data-lit');
+  copy.setAttribute('aria-hidden', 'true');
+  copy.inert = true;
+  Object.assign(copy.style, {
+    left: `${box.left}px`, top: `${box.top}px`,
+    width: `${box.width}px`, height: `${box.height}px`,
+  });
+  return copy;
+}
+
 export function DeckBoard({
   onRename,
   page,
@@ -98,100 +120,9 @@ export function DeckBoard({
   motionRef,
 }: DeckBoardProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const liftedFlight = useRef<Animation | null>(null);
-  const firstRects = useRef<{ positions: Map<string, DOMRect>; liftedId: string } | null>(null);
-  const flights = useRef(new Set<Animation>());
-  const cards = () => rootRef.current?.querySelectorAll<HTMLElement>('.deck > .task[data-id]') ?? [];
-  useImperativeHandle(motionRef, () => ({
-    capture(liftedId, ghost) {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const positions = new Map<string, DOMRect>();
-      const record = (card: HTMLElement) => {
-        if (card.dataset.id) positions.set(card.dataset.id, card.getBoundingClientRect());
-      };
-      for (const card of cards()) record(card);
-      // Start the lifted cards at the pointer release position, including whole-pile drops.
-      if (ghost?.matches('.task')) record(ghost);
-      else ghost?.querySelectorAll<HTMLElement>('.deck > .task').forEach(record);
-      firstRects.current = { positions, liftedId };
-      for (const flight of flights.current) flight.cancel();
-      flights.current.clear();
-    },
-  }), []);
-
-  useLayoutEffect(() => {
-    const first = firstRects.current;
-    firstRects.current = null;
-    if (!first || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const moves = Array.from(cards(), card => {
-      const before = card.dataset.id && first.positions.get(card.dataset.id);
-      const after = card.getBoundingClientRect();
-      if (!before || (before.bottom < 0 && after.bottom < 0) ||
-          (before.top > window.innerHeight && after.top > window.innerHeight)) return null;
-      return { card, dx: before.left - after.left, dy: before.top - after.top };
-    });
-    for (const move of moves) {
-      if (!move) continue;
-      const { card, dx, dy } = move;
-      if (!dx && !dy) continue;
-      const flight = card.animate([
-        { transform: `translate3d(${dx}px, ${dy}px, 0)` },
-        { transform: 'translate3d(0, 0, 0)' },
-      ], { duration: 260, easing: 'cubic-bezier(0.2, 0.85, 0.25, 1)' });
-      const running = flights.current;
-      running.add(flight);
-      if (card.dataset.id === first.liftedId) {
-        // Decks isolate their paint order. Keep the traveling card above the pile it left.
-        const deck = card.closest<HTMLElement>('.deck');
-        if (deck) {
-          rootRef.current?.querySelector('[data-lifted-deck]')?.removeAttribute('data-lifted-deck');
-          deck.dataset.liftedDeck = '';
-          liftedFlight.current = flight;
-          const lower = () => {
-            if (liftedFlight.current !== flight) return;
-            delete deck.dataset.liftedDeck;
-            liftedFlight.current = null;
-          };
-          flight.addEventListener('finish', lower, { once: true });
-          flight.addEventListener('cancel', lower, { once: true });
-        }
-      }
-      flight.onfinish = () => running.delete(flight);
-    }
-  });
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const running = flights.current;
-    const cancel = () => {
-      for (const flight of running) flight.cancel();
-      running.clear();
-    };
-    media.addEventListener('change', cancel);
-    return () => {
-      media.removeEventListener('change', cancel);
-      cancel();
-    };
-  }, []);
-  useEffect(() => {
-    // 空闲时准备首屏的缩略图纹样，让打开预设的那一帧专注于排版。
-    const prepare = () => {
-      const urls = new Set(presets.slice(0, 6).map(({ look }) => plateUrl(look, page === 'done')));
-      for (const url of urls) {
-        const image = new Image();
-        image.decoding = 'async';
-        image.fetchPriority = 'low';
-        image.src = url;
-        void image.decode().catch(() => {});
-      }
-    };
-    if (typeof window.requestIdleCallback === 'function') {
-      const idle = window.requestIdleCallback(prepare);
-      return () => window.cancelIdleCallback(idle);
-    }
-    const timer = setTimeout(prepare, 200);
-    return () => clearTimeout(timer);
-  }, [page, presets]);
+  const cancelFlights = useDeckFlip(rootRef, motionRef);
+  const suspendTilt = useCardTilt(rootRef);
+  usePreloadLooks(presets, page === 'done');
 
   const callbacksRef = useRef({
     cardsById,
@@ -216,56 +147,10 @@ export function DeckBoard({
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    const scrollArea = root.closest<HTMLElement>('[data-workspace-scroll]') ?? document.documentElement;
 
     let gesture: GestureState | null = null;
-    let litCard: HTMLElement | null = null;
-    let lightPoint: { x: number; y: number } | null = null;
-    let lightFrame = 0;
-
-    const lightMedia = window.matchMedia(
-      '(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)',
-    );
-
-    const clearCardLight = () => {
-      if (lightFrame) {
-        cancelAnimationFrame(lightFrame);
-        lightFrame = 0;
-      }
-      lightPoint = null;
-      if (litCard) {
-        delete litCard.dataset.lit;
-        litCard = null;
-      }
-    };
-
-    const queueCardLight = () => {
-      if (!lightPoint || lightFrame) return;
-      lightFrame = requestAnimationFrame(() => {
-        lightFrame = 0;
-        if (!lightPoint || gesture || !lightMedia.matches) {
-          clearCardLight();
-          return;
-        }
-        const { x, y } = lightPoint;
-        const card = document.elementFromPoint(x, y)?.closest<HTMLElement>('#decks .task.front') ?? null;
-        if (!card) {
-          clearCardLight();
-          return;
-        }
-        const light = card.querySelector<HTMLElement>('.card-light');
-        if (!light) return;
-        const rect = card.getBoundingClientRect();
-        const left = rect.left + card.clientLeft;
-        const top = rect.top + card.clientTop;
-        light.style.setProperty('--light-tx', `${x - left}px`);
-        light.style.setProperty('--light-ty', `${y - top}px`);
-        if (litCard !== card) {
-          if (litCard) delete litCard.dataset.lit;
-          card.dataset.lit = '';
-          litCard = card;
-        }
-      });
-    };
+    const reducedMotion = window.matchMedia(reduceMotionQuery);
 
     const cancelGesture = () => {
       if (!gesture) return;
@@ -277,6 +162,36 @@ export function DeckBoard({
       gesture.sort?.ghost.remove();
       gesture.sort?.marker.remove();
       gesture = null;
+      suspendTilt(false);
+    };
+
+    const stamps = new Set<Animation>();
+    const cancelStamps = () => {
+      for (const stamp of stamps) stamp.cancel();
+    };
+    const completeHold = (el: HTMLElement, id: string) => {
+      if (!reducedMotion.matches) {
+        const box = el.getBoundingClientRect();
+        const stamp = fixedCopy(el, box, 'completion-stamp');
+        // Only the exposed edge of a rear card was visible under the finger.
+        if (!el.classList.contains('front')) {
+          const edge = el.querySelector('.edge')?.getBoundingClientRect().height ?? 45;
+          stamp.style.clipPath = `inset(0 0 ${Math.max(0, box.height - edge)}px round 14px 14px 0 0)`;
+        }
+        document.body.append(stamp);
+        const rebound = stamp.animate([
+          { transform: 'scale(1)', opacity: 1 },
+          { offset: 0.45, transform: 'scale(1.022)', opacity: 0.95 },
+          { transform: 'scale(1.015)', opacity: 0 },
+        ], { duration: 180, easing: 'ease-out' });
+        stamps.add(rebound);
+        rebound.onfinish = rebound.oncancel = () => {
+          stamp.remove();
+          stamps.delete(rebound);
+        };
+      }
+      cancelGesture();
+      callbacksRef.current.onComplete(id);
     };
 
     const beginSort = (g: GestureState) => {
@@ -287,160 +202,79 @@ export function DeckBoard({
       g.el.classList.remove('holding');
       const section = g.el.closest<HTMLElement>('.group');
       if (!section || !section.dataset.pile) return;
+      cancelFlights();
+      document.body.classList.add('is-sorting');
       const lifted = g.whole ? section : g.el;
+      const geometry = readSortGeometry(root, scrollArea);
       const box = lifted.getBoundingClientRect();
-      const ghost = lifted.cloneNode(true) as HTMLElement;
-      ghost.classList.add('sort-ghost');
+      const ghost = fixedCopy(lifted, box, 'sort-ghost');
       if (!g.whole) ghost.classList.add('front');
-      ghost.setAttribute('aria-hidden', 'true');
-      ghost.inert = true;
-      Object.assign(ghost.style, {
-        width: `${box.width}px`,
-        height: `${box.height}px`,
-        left: `${box.left}px`,
-        top: `${box.top}px`,
-      });
       const marker = document.createElement('div');
       marker.className = 'sort-marker';
       marker.setAttribute('aria-hidden', 'true');
       marker.hidden = true;
-      document.body.classList.toggle('is-sorting', true);
       document.body.append(ghost, marker);
       lifted.classList.add('sort-source');
-      g.sort = { key: section.dataset.pile, lifted, ghost, marker, instruction: null };
+      g.sort = { key: section.dataset.pile, lifted, ghost, marker, geometry,
+        scrollTop: geometry.initialScroll, target: null, targetDirty: true,
+        lastX: g.x, lastY: g.y, lastFrame: performance.now(), angle: 0 };
     };
 
-    const measureTarget = (g: GestureState, s: SortState, x: number, y: number) => {
-      const hit = document.elementFromPoint(x, y);
-      const hitDecks = hit?.closest('#decks');
-      s.instruction = null;
-      if (!hit || !hitDecks) return;
-
-      let lane = hit.closest<HTMLElement>('.pile-lane');
-      if (!lane) {
-        const lanes = [...hitDecks.querySelectorAll<HTMLElement>('.pile-lane')];
-        const distance = (el: HTMLElement) => {
-          const r = el.getBoundingClientRect();
-          return Math.hypot(Math.max(r.left - x, x - r.right, 0), Math.max(r.top - y, y - r.bottom, 0));
-        };
-        lanes.sort((a, b) => distance(a) - distance(b));
-        lane = lanes[0] ?? null;
-      }
-      if (!lane) return;
-
-      const groups = [...lane.querySelectorAll<HTMLElement>('.group')];
-      const section = hit.closest<HTMLElement>('.group');
-      const card = hit.closest<HTMLElement>('.task');
-      const bounds = section?.getBoundingClientRect();
-      const cardBox = card?.getBoundingClientRect();
-      const edge = 25;
-      const atSingleTop =
-        Boolean(card?.classList.contains('front')) &&
-        !card?.previousElementSibling &&
-        Boolean(cardBox && y < cardBox.top + 18);
-
-      let label = '';
-      let rect: DOMRect;
-      let top = 0;
-      let height = 0;
-
-      if (
-        !g.whole &&
-        card &&
-        section?.dataset.pile &&
-        card.dataset.id &&
-        bounds &&
-        cardBox &&
-        !atSingleTop &&
-        y >= bounds.top + edge &&
-        y < bounds.bottom - edge
-      ) {
-        if (card.dataset.id === g.id) return;
-        const local = section.dataset.pile === s.key;
-        const after = local
-          ? Number(card.style.getPropertyValue('--pos')) > Number(g.el.style.getPropertyValue('--pos'))
-          : card.classList.contains('front');
-        s.instruction = {
-          mode: 'insert',
-          key: section.dataset.pile,
-          targetId: card.dataset.id,
-          after,
-        };
-        rect = cardBox;
-        top = rect.top;
-        const edgeEl = card.querySelector<HTMLElement>('.edge');
-        height = card.classList.contains('front')
-          ? rect.height
-          : (edgeEl?.getBoundingClientRect().height ?? 45);
-        label = local ? '调整摞内顺序' : '叠在一起';
-      } else {
-        let anchor: HTMLElement | null = section;
-        let after = false;
-        if (section && bounds) {
-          after = y >= bounds.top + bounds.height / 2;
-        } else {
-          anchor = groups.find((el) => el.getBoundingClientRect().top >= y) ?? null;
-        }
-        const sourceGroup = g.el.closest<HTMLElement>('.group');
-        const sourceCount = sourceGroup?.querySelectorAll('.deck > .task').length ?? 0;
-        if (anchor?.dataset.pile === s.key && (g.whole || sourceCount === 1)) return;
-        const colNum = Number(lane.dataset.column) === 1 ? 1 : 0;
-        s.instruction = {
-          mode: 'place',
-          whole: g.whole,
-          column: colNum,
-          ...(anchor?.dataset.pile ? { key: anchor.dataset.pile } : {}),
-          after,
-        };
-        rect = lane.getBoundingClientRect();
-        const lastRect = groups.at(-1)?.getBoundingClientRect();
-        top = anchor
-          ? after
-            ? anchor.getBoundingClientRect().bottom + 6
-            : anchor.getBoundingClientRect().top + 2
-          : lastRect
-            ? lastRect.bottom + 7
-            : rect.top + 20;
-        label = g.whole ? '整组移到这里' : '单独放在这里';
-      }
-
-      return { left: rect.left, top, width: rect.width, height, label };
-    };
-
-    const positionSort = (g: GestureState, x: number, y: number) => {
-      const s = g.sort;
-      if (!s) return;
-      const target = measureTarget(g, s, x, y);
-      s.ghost.style.transform = `translate3d(${x - g.x + 8}px, ${y - g.y - 3}px, 0) rotate(1deg)`;
+    const updateTarget = (g: GestureState, s: SortState, x: number, y: number) => {
+      const previous = s.target;
+      const next = sortTarget(s.geometry, s.scrollTop, x, y, s.key, g.id, g.whole);
+      s.target = next;
+      s.targetDirty = false;
       const marker = s.marker;
-      if (marker.hidden !== !target) marker.hidden = !target;
-      if (!target) return;
-      marker.classList.toggle('merge-marker', target.height > 0);
-      if (marker.dataset.label !== target.label) marker.dataset.label = target.label;
-      Object.assign(marker.style, {
-        transform: `translate3d(${target.left}px, ${target.top}px, 0)`,
-        width: `${target.width}px`,
-        height: `${target.height}px`,
-      });
+      if (Boolean(previous) !== Boolean(next)) marker.hidden = !next;
+      if (!next) return;
+      if (previous?.label !== next.label) marker.dataset.label = next.label;
+      if (previous?.height !== next.height) {
+        marker.classList.toggle('merge-marker', next.height > 0);
+        marker.style.height = `${next.height}px`;
+      }
+      if (previous?.width !== next.width) marker.style.width = `${next.width}px`;
+      if (previous?.left !== next.left || previous.top !== next.top) {
+        marker.style.transform = `translate3d(${next.left}px, ${next.top}px, 0)`;
+      }
+    };
+
+    const positionSort = (g: GestureState, s: SortState, x: number, y: number, now: number) => {
+      if (s.targetDirty || x !== s.lastX || y !== s.lastY) updateTarget(g, s, x, y);
+      const dt = Math.max(1, now - s.lastFrame);
+      const targetAngle = Math.max(-3, Math.min(3, 2.4 * (x - s.lastX) / dt));
+      s.angle += (targetAngle - s.angle) * (1 - Math.exp(-dt / 55));
+      if (reducedMotion.matches || Math.abs(s.angle) < 0.02) s.angle = 0;
+      s.lastX = x;
+      s.lastY = y;
+      s.lastFrame = now;
+      const lift = reducedMotion.matches ? 0 : 3;
+      s.ghost.style.transform = cardPose(x - g.x, y - g.y - lift, lift ? 1.025 : 1, s.angle);
     };
 
     const trackSort = (g: GestureState, x: number, y: number) => {
       g.latestX = x;
       g.latestY = y;
-      if (g.frame !== undefined) return;
-      g.frame = requestAnimationFrame(() => {
+      if (g.frame !== undefined || !g.sort) return;
+      g.frame = requestAnimationFrame((now) => {
         g.frame = undefined;
-        if (gesture !== g) return;
+        const s = g.sort;
+        if (gesture !== g || !s) return;
         const px = g.latestX ?? x;
         const py = g.latestY ?? y;
-        positionSort(g, px, py);
-        const speed = py < 52 ? -Math.ceil((52 - py) / 4)
-          : py > window.innerHeight - 52 ? Math.ceil((py - window.innerHeight + 52) / 4) : 0;
-        if (speed && px >= 0 && px <= window.innerWidth) {
-          const before = window.scrollY;
-          window.scrollBy(0, speed);
-          if (window.scrollY !== before) trackSort(g, px, py);
+        const bounds = s.geometry.viewport;
+        const top = bounds.top + 52;
+        const bottom = bounds.bottom - 52;
+        const speed = py < top ? (py - top) / 4 : py > bottom ? (py - bottom) / 4 : 0;
+        const dt = Math.min(32, Math.max(1, now - s.lastFrame));
+        if (speed && px >= bounds.left && px < bounds.right &&
+            (speed < 0 ? s.scrollTop > 0 : s.scrollTop < s.geometry.maxScroll)) {
+          scrollArea.scrollBy({ top: Math.sign(speed) * Math.ceil(Math.abs(speed) * dt / (1000 / 60)),
+            behavior: 'instant' });
+          // The scroll event supplies the actual (possibly clamped) offset and schedules the next hit test.
         }
+        positionSort(g, s, px, py, now);
+        if (s.angle) trackSort(g, px, py);
       });
     };
 
@@ -455,7 +289,6 @@ export function DeckBoard({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      clearCardLight();
       const target = e.target as HTMLElement | null;
       const el = target?.closest<HTMLElement>('.task, .pile-grip') ?? null;
       if (!e.isPrimary) {
@@ -474,6 +307,7 @@ export function DeckBoard({
       const rawExtra = target?.closest<HTMLElement>('[data-extra]')?.dataset.extra;
       const card = callbacksRef.current.cardsById.get(id);
 
+      suspendTilt(true);
       gesture = {
         pointer: e.pointerId,
         x: e.clientX,
@@ -493,10 +327,7 @@ export function DeckBoard({
       }
       if (!grip && card && !card.completed) {
         el.classList.add('holding');
-        gesture.timer = setTimeout(() => {
-          cancelGesture();
-          callbacksRef.current.onComplete(id);
-        }, HOLD_MS);
+        gesture.timer = setTimeout(() => completeHold(el, id), HOLD_MS);
       }
     };
 
@@ -518,12 +349,18 @@ export function DeckBoard({
       const g = gesture;
       if (!g || g.pointer !== e.pointerId) return;
       const { id, at, extra, grip, sort, whole } = g;
-      if (sort) positionSort(g, e.clientX, e.clientY);
-      const instruction = sort?.instruction ?? null;
+      if (sort) {
+        const offset = scrollArea.scrollTop;
+        sort.targetDirty ||= sort.scrollTop !== offset;
+        sort.scrollTop = offset;
+        positionSort(g, sort, e.clientX, e.clientY, performance.now());
+      }
+      const instruction = sort?.target?.instruction;
       const sourceKey = sort?.key ?? '';
       if (sort) {
         if (instruction && sourceKey) {
-          callbacksRef.current.onPlace(id, sourceKey, instruction, sort.ghost);
+          // Measure the committed destination while is-sorting still fixes every card at rest.
+          flushSync(() => callbacksRef.current.onPlace(id, sourceKey, instruction, sort.ghost));
         }
       }
       cancelGesture();
@@ -533,13 +370,23 @@ export function DeckBoard({
       }
     };
 
-    const onRootPointerMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' || e.buttons || gesture || !lightMedia.matches) {
-        clearCardLight();
-        return;
-      }
-      lightPoint = { x: e.clientX, y: e.clientY };
-      queueCardLight();
+    const onScroll = () => {
+      const g = gesture;
+      if (!g?.sort) return;
+      const offset = scrollArea.scrollTop;
+      if (g.sort.scrollTop === offset) return;
+      g.sort.scrollTop = offset;
+      g.sort.targetDirty = true;
+      trackSort(g, g.latestX ?? g.x, g.latestY ?? g.y);
+    };
+
+    const onResize = () => {
+      const g = gesture;
+      if (!g?.sort) return;
+      g.sort.geometry = readSortGeometry(root, scrollArea);
+      g.sort.scrollTop = g.sort.geometry.initialScroll;
+      g.sort.targetDirty = true;
+      trackSort(g, g.latestX ?? g.x, g.latestY ?? g.y);
     };
 
     const onLostCapture = (e: PointerEvent) => {
@@ -613,6 +460,7 @@ export function DeckBoard({
       if (e.repeat) return;
       cancelGesture();
       const cardId = el.dataset.id;
+      suspendTilt(true);
       gesture = {
         id: cardId,
         el,
@@ -625,10 +473,7 @@ export function DeckBoard({
         canSort: false,
       };
       el.classList.add('holding');
-      gesture.timer = setTimeout(() => {
-        cancelGesture();
-        callbacksRef.current.onComplete(cardId);
-      }, HOLD_MS);
+      gesture.timer = setTimeout(() => completeHold(el, cardId), HOLD_MS);
     };
 
     const onRootKeyUp = (e: KeyboardEvent) => {
@@ -654,55 +499,37 @@ export function DeckBoard({
       if (document.hidden) cancelGesture();
     };
 
-    const onWindowBlur = () => {
-      cancelGesture();
-      clearCardLight();
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    root.addEventListener('pointerdown', onPointerDown, { signal });
+    root.addEventListener('lostpointercapture', onLostCapture, { signal });
+    root.addEventListener('contextmenu', onContextMenu, { signal });
+    root.addEventListener('click', onRootClick, { signal });
+    root.addEventListener('keydown', onRootKeyDown, { signal });
+    root.addEventListener('keyup', onRootKeyUp, { signal });
+    root.addEventListener('focusout', onFocusOut, { signal });
+
+    window.addEventListener('pointermove', onWindowPointerMove, { signal });
+    window.addEventListener('pointerup', onWindowPointerUp, { signal });
+    window.addEventListener('pointercancel', cancelGesture, { signal });
+    window.addEventListener('resize', onResize, { signal });
+    window.addEventListener('blur', cancelGesture, { signal });
+    window.addEventListener('keydown', onWindowKeyDown, { signal });
+    const scrollEvents = scrollArea === document.documentElement ? document : scrollArea;
+    scrollEvents.addEventListener('scroll', onScroll, { passive: true, signal });
+    document.addEventListener('visibilitychange', onVisibilityChange, { signal });
+    const onMotionChange = () => {
+      cancelStamps();
+      if (gesture?.sort) trackSort(gesture, gesture.latestX ?? gesture.x, gesture.latestY ?? gesture.y);
     };
-
-    root.addEventListener('pointerdown', onPointerDown);
-    root.addEventListener('pointermove', onRootPointerMove);
-    root.addEventListener('pointerleave', clearCardLight);
-    root.addEventListener('lostpointercapture', onLostCapture);
-    root.addEventListener('contextmenu', onContextMenu);
-    root.addEventListener('click', onRootClick);
-    root.addEventListener('keydown', onRootKeyDown);
-    root.addEventListener('keyup', onRootKeyUp);
-    root.addEventListener('focusout', onFocusOut);
-
-    window.addEventListener('pointermove', onWindowPointerMove);
-    window.addEventListener('pointerup', onWindowPointerUp);
-    window.addEventListener('pointercancel', cancelGesture);
-    window.addEventListener('resize', cancelGesture);
-    window.addEventListener('blur', onWindowBlur);
-    window.addEventListener('keydown', onWindowKeyDown);
-    window.addEventListener('scroll', queueCardLight, { passive: true });
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    lightMedia.addEventListener('change', clearCardLight);
+    reducedMotion.addEventListener('change', onMotionChange, { signal });
 
     return () => {
       cancelGesture();
-      clearCardLight();
-      root.removeEventListener('pointerdown', onPointerDown);
-      root.removeEventListener('pointermove', onRootPointerMove);
-      root.removeEventListener('pointerleave', clearCardLight);
-      root.removeEventListener('lostpointercapture', onLostCapture);
-      root.removeEventListener('contextmenu', onContextMenu);
-      root.removeEventListener('click', onRootClick);
-      root.removeEventListener('keydown', onRootKeyDown);
-      root.removeEventListener('keyup', onRootKeyUp);
-      root.removeEventListener('focusout', onFocusOut);
-
-      window.removeEventListener('pointermove', onWindowPointerMove);
-      window.removeEventListener('pointerup', onWindowPointerUp);
-      window.removeEventListener('pointercancel', cancelGesture);
-      window.removeEventListener('resize', cancelGesture);
-      window.removeEventListener('blur', onWindowBlur);
-      window.removeEventListener('keydown', onWindowKeyDown);
-      window.removeEventListener('scroll', queueCardLight);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      lightMedia.removeEventListener('change', clearCardLight);
+      cancelStamps();
+      listeners.abort();
     };
-  }, [filtering]);
+  }, [filtering, cancelFlights, suspendTilt]);
 
   if (piles.length === 0) {
     const empty = EMPTY_COPY[page];

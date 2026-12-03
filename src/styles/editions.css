@@ -352,9 +352,6 @@
   border-color: #daf0eee0;
   contain: paint;
 }
-body:not(.is-sorting) .deck > .task[data-edition="glass"] {
-  backdrop-filter: blur(8px) saturate(125%);
-}
 .task[data-edition="glass"] .face {
   color: #243e47;
 }
@@ -377,7 +374,7 @@ body:not(.is-sorting) .deck > .task[data-edition="glass"] {
 .task[data-edition="glass"].finished .edge {
   color: #ebf9f7;
 }
-.task[data-edition="glass"].finished:after {
+.task[data-edition="glass"].finished:before {
   box-shadow:
     inset 2px 2px 2px #0e2b3c99,
     inset -2px -2px 1px #d7ffff91,

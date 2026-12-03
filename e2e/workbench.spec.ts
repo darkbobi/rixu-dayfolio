@@ -74,6 +74,94 @@ async function expectNoOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
+test('抽卡和拖拽使用静止卡位，停手后拖影回正', { tag: '@desktop' }, async ({ page }) => {
+  await page.goto('/');
+  const deck = page.locator('.deck:has(.task:not(.front))').first();
+  const rear = deck.locator('.task:not(.front)').first();
+  const front = deck.locator('.front');
+  await front.hover({ position: { x: 35, y: 35 } });
+  await expect(front).toHaveAttribute('data-lit', '');
+  const tilt = await front.evaluate(el => parseFloat(el.style.getPropertyValue('--tilt-y')));
+  expect(tilt).toBeLessThan(0);
+  expect(tilt).toBeGreaterThanOrEqual(-2.2);
+
+  const originalId = await rear.getAttribute('data-id');
+  const rest = await rear.boundingBox();
+  if (!originalId || !rest) throw new Error('找不到后排卡位');
+  await page.mouse.move(rest.x + 50, rest.y + 15);
+  await expect.poll(() => rear.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).f)).toBe(-5);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(front).toHaveAttribute('data-id', originalId);
+  await expect(deck).not.toHaveAttribute('data-lifted-deck', '');
+
+  const grip = await front.locator('.sort-grip').boundingBox();
+  if (!grip) throw new Error('找不到卡片拖柄');
+  const x = grip.x + grip.width / 2;
+  const y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 90, y + 20, { steps: 4 });
+  const ghost = page.locator('.sort-ghost');
+  await expect(ghost).toBeVisible();
+  await expect(rear).toHaveCSS('transform', 'none');
+  await expect(front).toHaveCSS('transform', 'none');
+  await expect.poll(() => ghost.evaluate(el => {
+    const m = new DOMMatrix(getComputedStyle(el).transform);
+    return [m.a, m.b];
+  })).toEqual([1.025, 0]);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(ghost).toHaveCount(0);
+});
+
+test('跨摞插入后排时从完整卡面连续收至卡边', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  await page.goto('/');
+  const source = page.locator('.group:not(:has(.task:not(.front))) .task.front').first();
+  const target = page.locator('.deck > .task:not(.front)').first();
+  const id = await source.getAttribute('data-id');
+  if (!id) throw new Error('找不到待移动的卡片');
+  const [release] = await Promise.all([
+    page.evaluate(id => new Promise(resolve => {
+      window.addEventListener('pointerup', () => {
+        const card = document.querySelector(`.deck > .task[data-id="${CSS.escape(id)}"]`);
+        const face = card?.querySelector('.face');
+        resolve(face && { visible: getComputedStyle(face).visibility, opacity: getComputedStyle(face).opacity,
+          behind: !card?.classList.contains('front') });
+      }, { once: true });
+    }), id),
+    source.dragTo(target, { targetPosition: { x: 80, y: 18 } }),
+  ]);
+  expect(release).toEqual({ visible: 'visible', opacity: '1', behind: true });
+  const inserted = target.locator('..').locator(`.task[data-id="${id}"]`);
+  await expect(inserted.locator('.face')).toHaveCSS('visibility', 'hidden');
+  await expect(inserted.locator('.edge')).toBeVisible();
+  await expect(inserted).not.toHaveAttribute('data-lifted', '');
+});
+
+test('减弱动态时保留抽卡和空格长按完成', { tag: '@desktop' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const deck = page.locator('.deck:has(.task:not(.front))').first();
+  const card = deck.locator('.task:not(.front)').first();
+  await card.hover({ position: { x: 50, y: 15 } });
+  await expect(card).toHaveCSS('transform', 'none');
+  const id = await card.getAttribute('data-id');
+  await card.focus();
+  await page.keyboard.press('Enter');
+  const promoted = page.locator(`.deck > .front[data-id="${id}"]`);
+  await expect(promoted).toBeFocused();
+  await promoted.hover();
+  await expect(promoted).not.toHaveAttribute('data-lit', '');
+  await page.keyboard.down('Space');
+  await expect(promoted).toHaveClass(/holding/);
+  await expect(promoted).toHaveCSS('transform', 'none');
+  await expect(promoted).toHaveCount(0);
+  await page.keyboard.up('Space');
+  await expect(page.getByRole('status')).toContainText('已移入已完成');
+});
+
 async function expectSaveInView(button: Locator) {
   // Check before tapping: Playwright can otherwise scroll a clipped button into view.
   await expect(button).toBeInViewport({ ratio: 1 });

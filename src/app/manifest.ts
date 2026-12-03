@@ -11,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: '带实体卡片触感与生活温度的个人任务工作台',
     start_url: `${basePath}/`,
     display: 'standalone',
-    background_color: '#f7f7f2',
-    theme_color: '#f7f7f2',
+    background_color: '#f6f5ef',
+    theme_color: '#f6f5ef',
     lang: 'zh-CN',
     icons: [
       {

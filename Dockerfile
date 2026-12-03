@@ -10,6 +10,7 @@ WORKDIR /app/server
 COPY server/package*.json ./
 RUN npm ci
 COPY src/domain /app/src/domain
+COPY src/lib/eventStream.ts /app/src/lib/eventStream.ts
 COPY server/src ./src
 RUN npm run build && npm prune --omit=dev
 

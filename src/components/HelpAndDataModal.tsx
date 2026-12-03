@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { WorkspaceKind } from '@/domain/schemas';
+import { useModalFocus } from './useModalFocus';
 import { Icon } from './Icons';
 
 interface HelpAndDataModalProps {
@@ -23,20 +24,10 @@ export function HelpAndDataModal({
   onExportBackup,
   onImportBackup,
 }: HelpAndDataModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useModalFocus(open);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [importError, setImportError] = useState('');
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open) {
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -66,7 +57,7 @@ export function HelpAndDataModal({
       }}
     >
       <div className="dialog-head">
-        <h2 id="helpTitle">操作说明与数据管理</h2>
+        <div className="ai-heading"><Icon name="help" /><h2 id="helpTitle">操作说明与数据管理</h2></div>
         <button type="button" className="icon" onClick={onClose} aria-label="关闭">
           <Icon name="close" />
         </button>
@@ -100,7 +91,7 @@ export function HelpAndDataModal({
         </div>
 
         <div className="backup-section">
-          <span>本机备份与恢复（JSON）</span>
+          <h3>本机备份与恢复</h3>
           <div className="backup-actions">
             <button type="button" className="outline" onClick={onExportBackup}>
               <Icon name="download" />
@@ -136,7 +127,7 @@ export function HelpAndDataModal({
             onChange={(e) => void handleFileChange(e)}
           />
           <p className="backup-hint">
-            登录云端账号后，个人任务卡会自动同步。也可以随时导出本机备份，或合并导入已有卡片。
+            登录云端账号后，个人任务卡会自动同步。也可以随时导出本机备份文件，或合并导入已有卡片。
           </p>
           {importError && (
             <p id="formError" role="alert">

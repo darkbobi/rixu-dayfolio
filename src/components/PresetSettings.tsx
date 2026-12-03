@@ -5,6 +5,7 @@ import { EDITIONS, PATTERNS, THEMES } from '@/domain/constants';
 import { type LookPreset } from '@/domain/lookPresets';
 import { editionOf } from '@/domain/schedule';
 import { CardEditionSchema, CardPatternSchema, CardThemeSchema, type TaskCard } from '@/domain/schemas';
+import { useModalFocus } from './useModalFocus';
 import { Icon } from './Icons';
 import { TaskCardView } from './TaskCardView';
 
@@ -23,19 +24,13 @@ interface Props {
 }
 
 export function PresetSettings({ presets, onSave, onDelete, onClose }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useModalFocus(true);
   const newButton = useRef<HTMLButtonElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<LookPreset | null>(null);
   const [error, setError] = useState('');
   const savedPreset = presets.find((preset) => preset.id === draft?.id);
   const editing = draft !== null;
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
 
   useEffect(() => {
     if (editing) nameInput.current?.focus();

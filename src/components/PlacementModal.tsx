@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { PagePile } from '@/domain/piles';
 import type { PlacementInstruction, TaskCard } from '@/domain/schemas';
+import { useModalFocus } from './useModalFocus';
 import { Icon } from './Icons';
 
 interface PlacementModalProps {
@@ -15,18 +16,8 @@ interface PlacementModalProps {
 }
 
 export function PlacementModal({ open, card, whole, piles, onClose, onPlace }: PlacementModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useModalFocus(open);
   const [selectedIdx, setSelectedIdx] = useState(0);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open) {
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
 
   const source = useMemo(() => (card ? piles.find((p) => p.cards.some((c) => c.id === card.id)) : undefined), [card, piles]);
 

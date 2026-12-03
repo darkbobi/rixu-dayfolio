@@ -127,10 +127,15 @@ export function CloudSync() {
       setBusy(false);
     }
   }
+  const tone = !user || status.includes('离线') ? 'idle' : status === '已同步' ? 'synced' : 'pending';
+  const feedback = error && <p className="cloud-error" role="status">{error}</p>;
+
   return (
     <>
       <button
         type="button"
+        className="cloud-trigger sync-badge" data-tone={tone}
+        title={user ? '云同步 · ' + status : '云同步'}
         aria-haspopup="dialog"
         onClick={() => {
           setError('');
@@ -138,31 +143,41 @@ export function CloudSync() {
           if (!user) manual.current();
         }}
       >
-        {user ? status : '云同步'}
+        <Icon name="drive" />
+        <span>{user ? (status === '待同步（离线）' ? '离线待同步' : status) : '云同步'}</span>
       </button>
       {createPortal(
-        <dialog ref={dialog} aria-labelledby="cloud-title" onClose={() => setOpen(false)}>
+        <dialog className="cloud-dialog" ref={dialog} aria-labelledby="cloud-title" onClose={() => setOpen(false)}>
           <div className="dialog-head">
-            <h2 id="cloud-title">云端账号与同步</h2>
+            <div className="ai-heading"><Icon name="drive" /><h2 id="cloud-title">云端账号与同步</h2></div>
             <button type="button" className="icon" aria-label="关闭" onClick={() => setOpen(false)}>
               <Icon name="close" />
             </button>
           </div>
           {user ? (
             <div className="form-body">
-              <p>当前账号　{user.username}</p>
-              <p aria-live="polite">上次同步　{last ? new Date(last).toLocaleString('zh-CN') : '尚未同步'}</p>
-              <button
-                type="button"
-                className="primary"
-                disabled={busy || status === '同步中'}
-                onClick={() => manual.current()}
-              >
-                立即同步
-              </button>
-              <button type="button" className="outline" disabled={busy} onClick={() => void logout()}>
-                退出登录
-              </button>
+              <section className="account-card">
+                <div className="account-identity">
+                  <span className="account-seal" aria-hidden="true">{Array.from(user.username)[0]}</span>
+                  <div><small>当前账号</small><h3>{user.username}</h3></div>
+                  <span className="sync-badge" data-tone={tone}>{status}</span>
+                </div>
+                <p aria-live="polite">上次同步 <span>{last ? new Date(last).toLocaleString('zh-CN') : '尚未同步'}</span></p>
+              </section>
+              <div className="account-actions">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || status === '同步中'}
+                  onClick={() => manual.current()}
+                >
+                  立即同步
+                </button>
+                <button type="button" className="outline" disabled={busy} onClick={() => void logout()}>
+                  退出登录
+                </button>
+              </div>
+              {feedback}
             </div>
           ) : (
             <form
@@ -172,7 +187,14 @@ export function CloudSync() {
                 void authenticate(event.currentTarget);
               }}
             >
-              <p>登录后，个人任务卡与外观预设会自动合并。示例卡片仅保存在本机。</p>
+              <div className="segmented" role="group" aria-label="账号方式">
+                {(['登录', '注册'] as const).map((label, i) => <button key={label} type="button"
+                  disabled={busy} aria-pressed={register === (i === 1)} onClick={() => {
+                    setRegister(i === 1);
+                    setError('');
+                  }}>{label}</button>)}
+              </div>
+              <p className="cloud-intro">登录后，个人任务卡与外观预设会自动合并。示例卡片仅保存在本机。</p>
               <label>
                 账号
                 <input
@@ -201,25 +223,10 @@ export function CloudSync() {
                 </label>
               )}
               <button className="primary" disabled={busy}>
-                {register ? '注册并同步' : '登录'}
+                {busy ? '正在连接…' : register ? '注册并同步' : '登录并同步'}
               </button>
-              <button
-                type="button"
-                className="outline"
-                disabled={busy}
-                onClick={() => {
-                  setRegister(!register);
-                  setError('');
-                }}
-              >
-                {register ? '已有账号，去登录' : '注册账号'}
-              </button>
+              {feedback}
             </form>
-          )}
-          {error && (
-            <p className="form-body" role="status">
-              {error}
-            </p>
           )}
         </dialog>,
         document.body,

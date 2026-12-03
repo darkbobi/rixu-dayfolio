@@ -101,7 +101,7 @@ export const TaskCardView = memo(function TaskCardView({
         <span className="edge-title">{card.title}</span>
       </span>
 
-      <span className="face" aria-hidden={!front}>
+      <span key={paint.edition} className="face" aria-hidden={!front}>
         {paint.edition === 'foil' && <span className="foil-wrap" aria-hidden="true" />}
 
         <span className="card-head">
@@ -161,7 +161,6 @@ export const TaskCardView = memo(function TaskCardView({
         )}
       </span>
 
-      {front && !preview && <span className="card-light" aria-hidden="true" />}
       <span className="progress" />
       {showGrip && <span className="sort-grip" title="拖动这张卡" aria-hidden="true" />}
     </>

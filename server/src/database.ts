@@ -39,19 +39,43 @@ CREATE TABLE IF NOT EXISTS user_presets (
   user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE, presets jsonb NOT NULL,
   updated_at timestamptz NOT NULL, changed_at timestamptz NOT NULL
 );
+CREATE TABLE IF NOT EXISTS agent_daily_usage (
+  user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE, day date NOT NULL, used integer NOT NULL
+);
 CREATE TABLE IF NOT EXISTS generation_rules (
   user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE, id uuid NOT NULL,
   rule jsonb NOT NULL, enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(user_id,id)
+);
+CREATE TABLE IF NOT EXISTS inbox_tokens (
+  user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE, token_hash text UNIQUE NOT NULL,
+  label text NOT NULL DEFAULT '默认收件箱', created_at timestamptz NOT NULL DEFAULT now(), last_used_at timestamptz
 );
 CREATE TABLE IF NOT EXISTS reviews (
   user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE, id uuid NOT NULL,
   period_start date NOT NULL, period_end date NOT NULL, content jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(user_id,id)
+);
+CREATE INDEX IF NOT EXISTS reviews_recent ON reviews(user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS review_preferences (
+  user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+  settings jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), last_manual_at timestamptz
 );`;
 
 // The caller owns the transaction. Updating the account row serializes its cursors through commit.
-interface Database {
+export interface Database {
   query(sql: string, parameters: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+}
+export async function agentQuota(db: Database, user: string, reserve: boolean, limit: number) {
+  if (!limit) return reserve ? -1 : 0;
+  const today = "(now() AT TIME ZONE 'Asia/Shanghai')::date";
+  const result = reserve ? await db.query(
+    `INSERT INTO agent_daily_usage(user_id,day,used) VALUES($1,${today},1)
+     ON CONFLICT(user_id) DO UPDATE SET day=excluded.day, used=CASE WHEN agent_daily_usage.day=excluded.day
+     THEN agent_daily_usage.used+1 ELSE 1 END WHERE agent_daily_usage.day<>excluded.day OR agent_daily_usage.used<$2
+     RETURNING used`, [user, limit]) :
+    await db.query(`SELECT used FROM agent_daily_usage WHERE user_id=$1 AND day=${today}`, [user]);
+  if (reserve && !result.rows.length) return -1;
+  return Math.max(0, limit - z.number().int().parse(result.rows[0]?.used ?? 0));
 }
 export async function synchronize(db: Database, user: string, input: SyncRequest) {
   const clock = await db.query(
